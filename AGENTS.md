@@ -312,3 +312,7 @@ Non-negotiables) and remove it from this list.
   categories. F5 owns live filter input; Option+Tab opens the native Blender
   pie, whose own 1–8 accelerators select its ordered entries. Never add global modifier-number bindings for
   Power Panel or split these concerns back into host-level sibling modules.
+
+## HUD Preferences and distribution
+
+The Blender extension `no3d_nu3ds` displays as **NO3D Hud Overlays**, sidebar **HUD**. It is separate from hardware hud-launcher. Full configuration lives in Add-on Preferences and edits an explicitly targeted viewport working state; do not duplicate settings or silently retarget on focus changes. Sidebar section promotion is global AddonPreferences state, independent of HUD bookmarks. Preserve this distinction in new settings. Proper installation uses the No3d Dev extension feed; bare register() is not proof of a usable Preferences entry. Package updates do not automatically sync personal bookmarks or install the extension on another machine. Verify public index and archive hashes before claiming publication.
