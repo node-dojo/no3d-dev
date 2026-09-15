@@ -27,6 +27,31 @@
     },
     {
       "schema_version": "1.0.0",
+      "id": "no3d_nu3ds",
+      "name": "NO3D Hud Overlays",
+      "tagline": "Author reusable viewport overlays and measurement states",
+      "version": "0.6.0",
+      "type": "add-on",
+      "maintainer": "NO3D Tools",
+      "license": [
+        "SPDX:GPL-3.0-or-later"
+      ],
+      "blender_version_min": "5.2.0",
+      "permissions": {
+        "files": "Save bookmarked HUD configurations and load optional local fonts"
+      },
+      "tags": [
+        "3D View"
+      ],
+      "python_versions": [
+        "3"
+      ],
+      "archive_url": "./no3d_nu3ds-0.6.0.zip",
+      "archive_size": 1208696,
+      "archive_hash": "sha256:2b56980a4eb23db94d5a25ec579190c6dfe95f14e9aaf40c472234ce66e56745"
+    },
+    {
+      "schema_version": "1.0.0",
       "id": "no3d_camera_utilities",
       "name": "No3d Camera Utilities",
       "tagline": "Viewport camera framing, mesh fit, and render utilities",
@@ -81,7 +106,7 @@
       "id": "no3d_asset_developer",
       "name": "No3d Asset Developer",
       "tagline": "Export clean per-asset .blend files with metadata & thumbnails",
-      "version": "4.6.0",
+      "version": "4.6.4",
       "type": "add-on",
       "maintainer": "Joe Bowers <joe@welltarot.com>",
       "license": [
@@ -99,9 +124,9 @@
         "Import-Export",
         "Pipeline"
       ],
-      "archive_url": "./no3d_asset_developer-4.6.0.zip",
-      "archive_size": 226974,
-      "archive_hash": "sha256:c6ebc11131c95daffbc656c78f1fb8ede43eaf68b391516eb1a01835782a27bb"
+      "archive_url": "./no3d_asset_developer-4.6.4.zip",
+      "archive_size": 227054,
+      "archive_hash": "sha256:2f7068b644222ba1611092cd5d1857a43bfc4c7d355e6e3c55f363db5f9d98c4"
     },
     {
       "schema_version": "1.0.0",
