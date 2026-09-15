@@ -1,0 +1,15 @@
+schema_version = "1.0.0"
+id = "no3d_nu3ds"
+version = "0.6.0"
+name = "NO3D Hud Overlays"
+tagline = "Author reusable viewport overlays and measurement states"
+maintainer = "NO3D Tools"
+type = "add-on"
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["3D View"]
+wheels = ["./wheels/fonttools-4.59.2-py3-none-any.whl"]
+[permissions]
+files = "Save bookmarked HUD configurations and load optional local fonts"
+[build]
+paths = ["__init__.py", "config.py", "measure.py", "runtime.py", "layout.py", "typography.py", "bed_marker.py", "activity.py", "commands.py", "attributes.py", "preferences.py", "fonts/Doto-Variable.ttf", "fonts/DotoRounded-400.ttf", "fonts/OFL.txt", "fonts/README.md", "operators.py", "ui.py", "README.md"]

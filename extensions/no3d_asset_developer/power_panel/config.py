@@ -88,7 +88,7 @@ PIE_DIRECTIONS = (
     ("NORTH", "slot", 4, "No3D Tools"),
     ("NORTHWEST", "slot", 5, "Agent Bridge"),
     ("NORTHEAST", "search", 0, "Search All Tabs"),
-    ("SOUTHWEST", "toggle", 0, "Toggle Sidebar"),
+    ("SOUTHWEST", "hud", 0, "HUD"),
     ("SOUTHEAST", "previous", 0, "Last Used Tab"),
 )
 

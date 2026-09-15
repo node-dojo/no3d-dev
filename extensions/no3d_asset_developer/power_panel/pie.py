@@ -98,6 +98,21 @@ class NO3D_PP_OT_toggle_sidebar(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class NO3D_PP_OT_open_hud(bpy.types.Operator):
+    bl_idname = "view3d.no3d_open_hud"
+    bl_label = "HUD"
+    @classmethod
+    def poll(cls, context):
+        return context.area is not None and context.area.type == "VIEW_3D"
+    def execute(self, context):
+        context.space_data.show_region_ui = True
+        ok, message = _activate_category(context, "HUD")
+        if not ok:
+            self.report({'WARNING'}, message)
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
 class NO3D_PP_OT_previous_sidebar_tab(bpy.types.Operator):
     bl_idname = "view3d.no3d_previous_sidebar_tab"
     bl_label = "Last Used Sidebar Tab"
@@ -145,6 +160,8 @@ class VIEW3D_MT_no3d_sidebar_tabs_pie(bpy.types.Menu):
                     text=f"{number}  {label}",
                     icon="VIEWZOOM",
                 )
+            elif kind == "hud":
+                pie.operator("view3d.no3d_open_hud", text=f"{number}  {label}", icon="MENU_PANEL")
             elif kind == "toggle":
                 pie.operator(
                     NO3D_PP_OT_toggle_sidebar.bl_idname,
@@ -181,6 +198,7 @@ class NO3D_PP_OT_invoke_navigation(bpy.types.Operator):
 _CLASSES = (
     NO3D_AD_OT_open_sidebar_slot,
     NO3D_PP_OT_toggle_sidebar,
+    NO3D_PP_OT_open_hud,
     NO3D_PP_OT_previous_sidebar_tab,
     VIEW3D_MT_no3d_sidebar_tabs_pie,
     NO3D_PP_OT_invoke_navigation,
