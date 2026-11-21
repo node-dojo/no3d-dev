@@ -1,0 +1,1 @@
+- 2026-11-21 — No3d Keymaps implemented and tested with isolated Blender profiles. See keymap-profiles-report.md.

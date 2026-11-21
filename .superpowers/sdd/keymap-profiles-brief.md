@@ -1,0 +1,1 @@
+Build a local No3d Dev extension to publish Studio bindings, compare effective maps and apply reviewed changes with recovery. Verify edits, disabled entries, add-on overrides and rollback across Blender 5.2.1 restarts before using either workstation.

@@ -1,0 +1,11 @@
+schema_version = "1.0.0"
+id = "no3d_keymaps"
+version = "0.1.0"
+name = "No3d Keymaps"
+tagline = "Compare and synchronize Blender shortcuts across workstations"
+maintainer = "No3d Dev"
+type = "add-on"
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+[permissions]
+files = "Read shared keymap revisions and save local rollback snapshots"
