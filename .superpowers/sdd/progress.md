@@ -1,3 +1,4 @@
 - 2026-12-08 — Asset Manager v3.5 Beta built and tested in the requested bracket scene. The v3 rollback installer passed a full package switch. See [verification report](task-asset-versions-report.md).
 - 2026-12-08 — Archive Asset installed in v3.5 Beta 2 and verified with a real Asset Browser selection and a disposable bracket package. See [archive verification](task-archive-asset-report.md).
 - 2026-12-08 — Asset Manager v3.5 Beta 3 groups automatic history while keeping current node assets synced. See [cadence verification](task-history-cadence-report.md).
+- 2026-12-08 — Beta 4 staged the Dojo Support Bracket update from Blender and passed isolated member delivery and thumbnail verification. See [member update verification](task-member-product-update-report.md).

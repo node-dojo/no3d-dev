@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "no3d_asset_developer"
-version = "3.5.0-beta.3"
+version = "3.5.0-beta.4"
 name = "No3d Asset Manager v3.5 Beta"
 tagline = "Export clean per-asset .blend files with metadata & thumbnails"
 maintainer = "Joe Bowers <joe@welltarot.com>"
@@ -38,6 +38,8 @@ paths = [
   "utils.py",
   "wip_sync.py",
   "_verify_node_revision.py",
+  "member_update.py",
+  "_member_package.py",
   "node_versions.py",
   "node_fingerprint.py",
   "revision_store.py",

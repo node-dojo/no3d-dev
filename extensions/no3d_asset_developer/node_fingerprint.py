@@ -69,7 +69,7 @@ def group_state(g):
     interface = [[i.identifier if hasattr(i, 'identifier') else i.name, i.item_type,
                   getattr(i, 'in_out', ''), getattr(i, 'socket_type', ''), properties(i),
                   getattr(i.parent, 'name', '')] for i in g.interface.items_tree]
-    custom = {k: plain(v) for k, v in g.items() if not k.startswith('_no3d_version_')}
+    custom = {k: plain(v) for k, v in g.items() if not k.startswith('_no3d_version_') and k != 'no3d_product_id'}
     return [nodes, links, interface, custom]
 
 
@@ -89,7 +89,11 @@ def snapshot(root):
     data = root.asset_data
     descriptor = [root.name, root.description if hasattr(root, 'description') else '',
                   properties(data) if data else None]
-    return {'fingerprint': hash_json([components, descriptor]), 'groups': components,
+    legacy = hash_json([components, descriptor])
+    if root.preview and all(root.preview.image_size):
+        from .utils import thumbnail_preview_signature
+        descriptor.append(thumbnail_preview_signature(root))
+    return {'legacy_fingerprint': legacy, 'fingerprint': hash_json([components, descriptor]), 'groups': components,
             'source': root.name}
 
 

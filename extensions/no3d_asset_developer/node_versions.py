@@ -177,7 +177,7 @@ def _checkpoint(g, *, root, target=None, title=None, explicit=False, variant=Fal
     competing = bool(identity and get(g, 'owner') != g.name and author(g))
     draft_reason = ''
     if get(g, 'mode') == 'reference' and not explicit:
-        if snap['fingerprint'] == get(g, 'reference'):
+        if get(g, 'reference') in (snap['fingerprint'], snap.get('legacy_fingerprint')):
             return status(g, 'Earlier working copy', folder)
         draft_reason = 'Changed earlier copy'
     if competing and not explicit:

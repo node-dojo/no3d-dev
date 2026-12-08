@@ -195,11 +195,13 @@ def _draw_extract_v3(self, context):
     public_header = public_box.row(align=True)
     public_header.label(text=public_name, icon='WORLD')
     asset = public_library._active_asset(context)
-    linked = public_library._linked_product(asset.name) if asset else None
+    linked = public_library._linked_product(asset) if asset else None
     if not asset:
         public_box.label(text="Select a marked asset", icon='INFO')
     elif not linked:
         public_box.label(text=f"{asset.name}: WIP only")
+        if public_library.wip_sync.node_versions.eligible(asset):
+            public_box.operator("no3d.update_existing_member_product", icon='FILE_REFRESH')
         public_box.operator(shortcut_operators.operator_id("no3d.promote_public_draft"), icon='PACKAGE')
     else:
         product_title = linked.get('title', asset.name)
@@ -208,6 +210,15 @@ def _draw_extract_v3(self, context):
         identity.label(text=linked.get('status', 'draft'))
         if linked.get('status', 'draft') == 'draft':
             public_box.operator(shortcut_operators.operator_id("no3d.activate_public_product"), icon='CHECKMARK')
+        member = linked.get('dashboard', {}).get('member_update')
+        if member:
+            public_box.label(text=asset.name, icon='NODETREE')
+            icon = public_library.staged_icon(linked)
+            if icon:
+                public_box.template_icon(icon_value=icon, scale=4)
+            public_box.label(text=member['blend'], icon='FILE_BLEND')
+            public_box.label(text=member['thumbnail'], icon='IMAGE_DATA')
+            public_box.operator("no3d.update_existing_member_product", text="Stage Current Revision", icon='FILE_REFRESH')
         notes = public_box.box().column(align=True)
         notes.label(text="Next release notes")
         pending = linked.get("pending_changelog") or []
@@ -240,14 +251,17 @@ def _draw_extract_v3(self, context):
 
         public_box.operator(shortcut_operators.operator_id("no3d.preview_public_update"), text="Review Update", icon='VIEWZOOM')
         reviewed_product = getattr(wm, "no3d_public_publish_product", "")
-        if getattr(wm, "no3d_public_publish_plan", "") and reviewed_product == product_title:
+        if getattr(wm, "no3d_public_publish_plan", "") and reviewed_product == linked["handle"]:
             public_box.label(text=f"Reviewed: {product_title}", icon='PACKAGE')
             publish = public_box.row()
             publish.alert = True
             publish.operator(shortcut_operators.operator_id("no3d.publish_public_update"), text="Publish This Product", icon='URL')
         elif getattr(wm, "no3d_public_publish_plan", ""):
             public_box.label(text=f"Reviewed plan belongs to {reviewed_product or 'another product'}", icon='ERROR')
-    public_box.label(text=getattr(wm, "no3d_public_status", ""), icon='INFO')
+    public_status = getattr(wm, "no3d_public_status", "")
+    if 'doppler' in public_status.lower() or 'publishing credentials' in public_status.lower():
+        public_box.operator("no3d.connect_publishing", icon='URL')
+    public_box.label(text=public_status, icon='INFO')
 
 
 
