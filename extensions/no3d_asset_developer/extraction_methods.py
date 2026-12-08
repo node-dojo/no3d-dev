@@ -8,11 +8,12 @@ Method A (TEMPLATE_APPEND)
     Delegates to the existing ``blend_export.export_asset_blend`` implementation.
 
 Method B (DATABLOCK_WRITE)
-    In-process one-liner. Uses ``bpy.data.libraries.write({asset}, ...)``, the
+    Uses ``bpy.data.libraries.write({asset}, ...)``, the
     native API that Blender's bundled ``scripts/startup/bl_operators/assets.py``
     and the pose-asset export template use to serialize a single ID block.
-    No subprocess, no template file. Output has no Scene (units lost when opened
-    standalone). Transitive dependencies are pulled along silently.
+    An isolated cleanup process then removes secondary asset markings from
+    exported copies while retaining dependency data. Sync batches share one
+    cleanup process. No live authoring datablocks are unmarked.
 
 Both methods write a .blend at ``output_path`` and return a uniform result tuple:
     (success: bool, size_bytes: int, error: str | None, warnings: list[str])
@@ -22,12 +23,66 @@ from __future__ import annotations
 
 import logging
 import os
+import json
+import subprocess
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
 
 import bpy
 
 from . import blend_export
 
 log = logging.getLogger(__name__)
+
+_pending_exports = None
+
+
+def _asset_kind(asset):
+    for kind in ('objects', 'materials', 'node_groups', 'collections', 'worlds',
+                 'brushes', 'actions', 'scenes', 'meshes', 'curves', 'images',
+                 'cameras', 'lights', 'textures', 'grease_pencils', 'hair_curves',
+                 'pointclouds', 'volumes'):
+        collection = getattr(bpy.data, kind, None)
+        if collection is not None and collection.get(asset.name) == asset:
+            return kind
+    raise ValueError(f'Unsupported asset datablock: {type(asset).__name__}')
+
+
+def _sanitize_exports(jobs):
+    if not jobs:
+        return
+    script = Path(__file__).with_name('_sanitize_asset_exports.py')
+    with tempfile.TemporaryDirectory(prefix='no3d-export-clean-') as folder:
+        manifest = Path(folder) / 'jobs.json'
+        manifest.write_text(json.dumps(jobs))
+        result = subprocess.run(
+            [bpy.app.binary_path, '--background', '--factory-startup',
+             '--python', str(script), '--', '--jobs', str(manifest)],
+            capture_output=True, text=True, timeout=max(60, 6 * len(jobs)),
+        )
+        report = manifest.with_suffix('.results.json')
+        outcomes = json.loads(report.read_text()) if report.exists() else []
+        failures = [r for r in outcomes if not r.get('ok')]
+        if result.returncode or len(outcomes) != len(jobs) or failures:
+            detail = '; '.join(r.get('error', '') for r in failures)
+            raise RuntimeError('Export asset-list cleanup failed: ' +
+                               (detail or result.stderr[-1000:] or result.stdout[-1000:]))
+
+
+@contextmanager
+def batch_exports():
+    """One isolated cleanup process per sync batch, with no live asset unmarking."""
+    global _pending_exports
+    if _pending_exports is not None:
+        yield
+        return
+    _pending_exports = []
+    try:
+        yield
+        _sanitize_exports(_pending_exports)
+    finally:
+        _pending_exports = None
 
 
 # ---------------------------------------------------------------------------
@@ -60,7 +115,7 @@ def method_a_template_append(
 
 
 # ---------------------------------------------------------------------------
-# Method B — Datablock Write (in-process, pose-library-native)
+# Method B — Native Datablock Write + isolated listing cleanup
 # ---------------------------------------------------------------------------
 
 def method_b_datablock_write(
@@ -110,8 +165,13 @@ def method_b_datablock_write(
             {asset},
             fake_user=True,
             compress=True,
-            path_remap='NONE',
+            path_remap='RELATIVE',
         )
+        job = {'path': output_path, 'name': asset.name, 'kind': _asset_kind(asset)}
+        if _pending_exports is not None:
+            _pending_exports.append(job)
+        else:
+            _sanitize_exports([job])
     except Exception as exc:
         log.error("libraries.write failed for '%s': %s", getattr(asset, "name", "?"), exc)
         return False, 0, f"libraries.write failed: {exc}", warnings

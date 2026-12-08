@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "no3d_asset_developer"
-version = "4.6.4"
+version = "4.6.16"
 name = "No3d Asset Developer"
 tagline = "Export clean per-asset .blend files with metadata & thumbnails"
 maintainer = "Joe Bowers <joe@welltarot.com>"
@@ -31,6 +31,7 @@ files = "Export asset .blend files, thumbnails, and metadata to disk"
 # planning docs, node dumps, marketing art) are intentionally excluded.
 [build]
 paths = [
+  "shortcut_operators.py",
   "__init__.py",
   "operators.py",
   "ui.py",
@@ -42,10 +43,13 @@ paths = [
   "extraction_methods.py",
   "blend_export.py",
   "_export_single_asset.py",
+  "_sanitize_asset_exports.py",
   "_export_template.blend",
   "aspect_overlay.py",
   "clipboard_paste.py",
   "saved_file_views.py",
+  "asset_file_browser.py",
+  "precision_status.py",
   "repo_registration.py",
   "power_panel/__init__.py",
   "power_panel/activation.py",

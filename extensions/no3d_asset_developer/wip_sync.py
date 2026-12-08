@@ -59,8 +59,21 @@ def _wm_get(name: str, default=None):
     return getattr(wm, name, default)
 
 
+def get_file_wip_folder() -> str:
+    """A saved scene override never changes the profile's WIP destination."""
+    scene = getattr(bpy.context, "scene", None)
+    if scene is None or not getattr(scene, "no3d_wip_use_file_folder", False):
+        return ""
+    path = getattr(scene, "no3d_wip_file_folder", "") or ""
+    return bpy.path.abspath(path) if path else ""
+
+
 def get_wip_folder() -> str:
     """Resolve the configured WIP folder, or '' if unset."""
+    scene = getattr(bpy.context, "scene", None)
+    if scene is not None and getattr(scene, "no3d_wip_use_file_folder", False):
+        # An enabled but empty override must not export into the global folder.
+        return get_file_wip_folder()
     path = _wm_get("no3d_wip_folder", "") or ""
     if not path:
         # Fall back to addon preferences if WM prop not yet seeded.
@@ -74,12 +87,28 @@ def _is_auto_enabled(flag: str) -> bool:
     return bool(_wm_get(flag, True))
 
 
+def _syncable_assets():
+    """Export authoring IDs; linked IDs belong to their source libraries.
+
+    Linked and local IDs may share a name. Exporting both would overwrite the
+    same destination and can replace a local asset with a library reference.
+    """
+    assets = utils.get_all_visible_assets(None, "ALL")
+    return ([a for a in assets if a.library is None],
+            [a for a in assets if a.library is not None])
+
+
+def _linked_summary(assets):
+    return [{"name": a.name, "library": bpy.path.abspath(a.library.filepath)}
+            for a in assets]
+
+
 def _current_asset_names() -> set[str]:
-    return {a.name for a in utils.get_all_visible_assets(None, "ALL")}
+    return {a.name for a in _syncable_assets()[0]}
 
 
 def _asset_by_name(name: str):
-    for asset in utils.get_all_visible_assets(None, "ALL"):
+    for asset in _syncable_assets()[0]:
         if asset.name == name:
             return asset
     return None
@@ -126,10 +155,11 @@ def _source_mtime() -> float:
     return 0.0
 
 
-def _set_status(msg: str, count: int = 0) -> None:
+def _set_status(msg: str, count: int = 0, skipped=None) -> None:
     _last_sync_summary["count"] = count
     _last_sync_summary["ts"] = time.time()
     _last_sync_summary["msg"] = msg
+    _last_sync_summary["skipped"] = skipped or []
 
 
 def get_status() -> dict:
@@ -190,8 +220,13 @@ def sync_one(asset, wip_folder: str, prefs=None) -> tuple[bool, str]:
     """
     if not wip_folder:
         return False, "WIP folder not set"
+    if asset is not None and asset.library is not None:
+        return False, "Linked asset belongs to its source library; sync a local authoring asset"
     try:
-        library_roles.require_wip(wip_folder)
+        if get_file_wip_folder() and os.path.realpath(wip_folder) == os.path.realpath(get_file_wip_folder()):
+            library_roles.require_file_wip(wip_folder)
+        else:
+            library_roles.require_wip(wip_folder)
     except ValueError as exc:
         return False, str(exc)
     if asset is None or not getattr(asset, "asset_data", None):
@@ -241,26 +276,41 @@ def sync_one(asset, wip_folder: str, prefs=None) -> tuple[bool, str]:
     return True, f"synced '{asset_name}'"
 
 
+def _sync_batch(assets, wip_folder, prefs):
+    """Publish success only after every exported asset listing is cleaned."""
+    prior_state = _load_state(wip_folder)
+    ok_count = 0
+    errors = []
+    try:
+        with extraction_methods.batch_exports():
+            for asset in assets:
+                ok, msg = sync_one(asset, wip_folder, prefs)
+                if ok:
+                    ok_count += 1
+                else:
+                    errors.append(f"{asset.name}: {msg}")
+    except Exception as exc:
+        # Do not record raw, uncleaned files as successfully synced. The next
+        # save/manual retry must revisit them even if source time is unchanged.
+        _save_state(wip_folder, prior_state)
+        return 0, [f"{asset.name}: {exc}" for asset in assets]
+    return ok_count, errors
+
+
 def sync_all() -> tuple[int, int, list[str]]:
     """Sync every marked asset in the current file. Returns (ok, fail, errors)."""
     wip_folder = get_wip_folder()
     if not wip_folder:
         return 0, 0, ["WIP folder not set"]
 
-    assets = utils.get_all_visible_assets(None, "ALL")
+    assets, linked = _syncable_assets()
     prefs = _get_prefs_obj()
-    ok_count = 0
-    fail_count = 0
-    errors: list[str] = []
-    for asset in assets:
-        ok, msg = sync_one(asset, wip_folder, prefs)
-        if ok:
-            ok_count += 1
-        else:
-            fail_count += 1
-            errors.append(f"{asset.name}: {msg}")
+    ok_count, errors = _sync_batch(assets, wip_folder, prefs)
+    fail_count = len(errors)
 
-    _set_status(f"Sync All: {ok_count} ok, {fail_count} fail", ok_count)
+    suffix = f", {len(linked)} linked skipped" if linked else ""
+    _set_status(f"Sync All: {ok_count} ok, {fail_count} fail{suffix}",
+                ok_count, _linked_summary(linked))
     return ok_count, fail_count, errors
 
 
@@ -272,25 +322,24 @@ def sync_changed() -> tuple[int, list[str]]:
 
     state = _load_state(wip_folder)
     src_mtime = _source_mtime()
-    assets = utils.get_all_visible_assets(None, "ALL")
+    assets, linked = _syncable_assets()
     prefs = _get_prefs_obj()
 
-    synced = 0
-    errors: list[str] = []
+    changed = []
     for asset in assets:
         record = state.get("assets", {}).get(asset.name)
         last = record.get("source_mtime", 0.0) if record else 0.0
         # If never synced or source has advanced, re-sync.
         if last >= src_mtime > 0:
             continue
-        ok, msg = sync_one(asset, wip_folder, prefs)
-        if ok:
-            synced += 1
-        else:
-            errors.append(f"{asset.name}: {msg}")
+        changed.append(asset)
+
+    synced, errors = _sync_batch(changed, wip_folder, prefs)
 
     if synced:
-        _set_status(f"Save sync: {synced} updated", synced)
+        suffix = f", {len(linked)} linked skipped" if linked else ""
+        _set_status(f"Save sync: {synced} updated{suffix}",
+                    synced, _linked_summary(linked))
     return synced, errors
 
 
@@ -435,6 +484,16 @@ def _on_load_post(_dummy):
 # ---------------------------------------------------------------------------
 
 def register():
+    bpy.types.Scene.no3d_wip_use_file_folder = bpy.props.BoolProperty(
+        name="Use File Destination",
+        description="Save this file's auto-sync destination separately from the profile default",
+        default=False,
+    )
+    bpy.types.Scene.no3d_wip_file_folder = bpy.props.StringProperty(
+        name="File Destination", subtype='DIR_PATH', default="",
+        options={'PATH_SUPPORTS_BLEND_RELATIVE'},
+        description="Authoring library for assets in this file; saved with the scene",
+    )
     # Snapshot is seeded lazily on the first depsgraph tick; bpy.data is
     # restricted here.
     global _last_asset_names
@@ -460,3 +519,6 @@ def unregister():
             handler_list.remove(fn)
         except ValueError:
             pass
+    for name in ("no3d_wip_use_file_folder", "no3d_wip_file_folder"):
+        if hasattr(bpy.types.Scene, name):
+            delattr(bpy.types.Scene, name)

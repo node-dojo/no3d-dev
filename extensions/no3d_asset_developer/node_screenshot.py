@@ -45,6 +45,8 @@ def _resolve_output_dir(context) -> str:
     if addon and hasattr(addon, "preferences"):
         pref_path = (addon.preferences.node_screenshot_path or "").strip()
     if pref_path:
+        if pref_path.startswith("//") and not bpy.data.filepath:
+            return os.path.join(os.path.expanduser("~/Downloads"), pref_path[2:])
         return bpy.path.abspath(pref_path)
     blend = bpy.data.filepath
     if blend:

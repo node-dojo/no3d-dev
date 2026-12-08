@@ -1,6 +1,7 @@
 """Blender controls for the canonical public NO3D product library."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import json
 import logging
@@ -185,10 +186,10 @@ def _clear_published_text(handle: str) -> None:
 class NO3D_UL_public_updates(UIList):
     def draw_item(self, _context, layout, _data, item, _icon, _active_data, _active_propname, _index):
         row = layout.row(align=True)
-        op = row.operator("no3d.open_public_product_folder", text=item.name, icon='FILE_FOLDER', emboss=False)
+        op = row.operator(shortcut_operators.operator_id("no3d.open_public_product_folder"), text=item.name, icon='FILE_FOLDER', emboss=False)
         op.path = item.path
         row.label(text=elapsed_label(item.mtime))
-        actions = row.operator("no3d.public_update_actions", text="", icon='DOWNARROW_HLT')
+        actions = row.operator(shortcut_operators.operator_id("no3d.public_update_actions"), text="", icon='DOWNARROW_HLT')
         actions.path = item.path
 
 
@@ -255,7 +256,7 @@ def _draw_product_actions(layout, path: str) -> None:
         ("json", "Open Product JSON", 'PRESET'),
         ("copy_path", "Copy Product Path", 'COPYDOWN'),
     ):
-        op = layout.operator("no3d.public_product_action", text=label, icon=icon)
+        op = layout.operator(shortcut_operators.operator_id("no3d.public_product_action"), text=label, icon=icon)
         op.path, op.action = path, action
 
 
@@ -387,7 +388,7 @@ class NO3D_PT_release_notes_editor(Panel):
         text = context.space_data.text
         self.layout.label(text=f"Product: {text.get('no3d_product_title', '')}")
         self.layout.label(text="Release: Next publication")
-        self.layout.operator("no3d.save_release_notes", icon='FILE_TICK')
+        self.layout.operator(shortcut_operators.operator_id("no3d.save_release_notes"), icon='FILE_TICK')
 
 
 def _run(args: list[str]) -> tuple[bool, str]:

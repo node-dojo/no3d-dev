@@ -1,4 +1,5 @@
 """Live in-place filtering of actual 3D View sidebar category tabs."""
+from .. import shortcut_operators
 
 from difflib import SequenceMatcher
 import re
@@ -253,7 +254,7 @@ def _draw_tool_header(self, context):
     row = layout.row(align=True)
     row.prop(context.window_manager, FILTER_PROPERTY, text="", icon="VIEWZOOM")
     row.operator(
-        NO3D_AD_OT_clear_sidebar_tab_filter.bl_idname,
+        shortcut_operators.operator_id(NO3D_AD_OT_clear_sidebar_tab_filter.bl_idname),
         text="",
         icon="X",
     )

@@ -4,6 +4,7 @@ The Toolbox panel is the container. Every feature gets a collapsible sub-panel
 (bl_parent_id = Toolbox) so the N-panel mirrors the feature registry. View
 Align's sub-panel lives here; sub-panel idnames come from ids.FEATURES.
 """
+from .. import shortcut_operators
 
 import bpy
 
@@ -39,19 +40,19 @@ class NO3D_WIP_PT_feature_view_align(bpy.types.Panel):
         layout = self.layout
         layout.label(text="Alt+A in viewport", icon="EVENT_A")
         row = layout.row(align=True)
-        row.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Left").direction = ids.DIR_LEFT
-        row.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Right").direction = ids.DIR_RIGHT
+        row.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Left").direction = ids.DIR_LEFT
+        row.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Right").direction = ids.DIR_RIGHT
         row = layout.row(align=True)
-        row.operator(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME, text="Left Edges").direction = ids.DIR_LEFT
-        row.operator(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME, text="Right Edges").direction = ids.DIR_RIGHT
+        row.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME), text="Left Edges").direction = ids.DIR_LEFT
+        row.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME), text="Right Edges").direction = ids.DIR_RIGHT
         row = layout.row(align=True)
-        row.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Top").direction = ids.DIR_TOP
-        row.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Bottom").direction = ids.DIR_BOTTOM
+        row.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Top").direction = ids.DIR_TOP
+        row.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Bottom").direction = ids.DIR_BOTTOM
         row = layout.row(align=True)
-        row.operator(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME, text="Top Edges").direction = ids.DIR_TOP
-        row.operator(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME, text="Bottom Edges").direction = ids.DIR_BOTTOM
-        layout.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Center").direction = ids.DIR_CENTER
-        layout.operator(ids.VIEW_DISTRIBUTE_OT_IDNAME, text="Distribute", icon="ALIGN_JUSTIFY")
+        row.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME), text="Top Edges").direction = ids.DIR_TOP
+        row.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME), text="Bottom Edges").direction = ids.DIR_BOTTOM
+        layout.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Center").direction = ids.DIR_CENTER
+        layout.operator(shortcut_operators.operator_id(ids.VIEW_DISTRIBUTE_OT_IDNAME), text="Distribute", icon="ALIGN_JUSTIFY")
 
 
 CLASSES = (

@@ -1,4 +1,5 @@
 """Native Blender Power Panel pie navigation."""
+from .. import shortcut_operators
 
 import bpy
 from bpy.props import IntProperty
@@ -106,7 +107,22 @@ class NO3D_PP_OT_open_hud(bpy.types.Operator):
         return context.area is not None and context.area.type == "VIEW_3D"
     def execute(self, context):
         context.space_data.show_region_ui = True
-        ok, message = _activate_category(context, "HUD")
+        # Follow the HUD panel when its development surface is grouped elsewhere.
+        panel = getattr(bpy.types, "NU3DS_PT_main", None)
+        category = slots.canonical_category(getattr(panel, "bl_category", "HUD"))
+        ok, message = _activate_category(context, category)
+        if not ok:
+            self.report({'WARNING'}, message)
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+class NO3D_PP_OT_open_modeling(bpy.types.Operator):
+    bl_idname = "view3d.no3d_open_modeling"
+    bl_label = "No3d Modeling"
+    def execute(self, context):
+        context.space_data.show_region_ui = True
+        ok, message = _activate_category(context, "Modeling")
         if not ok:
             self.report({'WARNING'}, message)
             return {'CANCELLED'}
@@ -150,7 +166,7 @@ class VIEW3D_MT_no3d_sidebar_tabs_pie(bpy.types.Menu):
         ):
             if kind == "slot":
                 operator = pie.operator(
-                    NO3D_AD_OT_open_sidebar_slot.bl_idname,
+                    shortcut_operators.operator_id(NO3D_AD_OT_open_sidebar_slot.bl_idname),
                     text=f"{slot}  {assignments.get(slot, label)}",
                 )
                 operator.slot = slot
@@ -160,17 +176,19 @@ class VIEW3D_MT_no3d_sidebar_tabs_pie(bpy.types.Menu):
                     text=f"{number}  {label}",
                     icon="VIEWZOOM",
                 )
+            elif kind == "modeling":
+                pie.operator("view3d.no3d_open_modeling", text=f"{number}  {label}", icon="MODIFIER")
             elif kind == "hud":
                 pie.operator("view3d.no3d_open_hud", text=f"{number}  {label}", icon="MENU_PANEL")
             elif kind == "toggle":
                 pie.operator(
-                    NO3D_PP_OT_toggle_sidebar.bl_idname,
+                    shortcut_operators.operator_id(NO3D_PP_OT_toggle_sidebar.bl_idname),
                     text=f"{number}  {label}",
                     icon="MENU_PANEL",
                 )
             elif kind == "previous":
                 pie.operator(
-                    NO3D_PP_OT_previous_sidebar_tab.bl_idname,
+                    shortcut_operators.operator_id(NO3D_PP_OT_previous_sidebar_tab.bl_idname),
                     text=f"{number}  {label}",
                     icon="BACK",
                 )
@@ -199,6 +217,7 @@ _CLASSES = (
     NO3D_AD_OT_open_sidebar_slot,
     NO3D_PP_OT_toggle_sidebar,
     NO3D_PP_OT_open_hud,
+    NO3D_PP_OT_open_modeling,
     NO3D_PP_OT_previous_sidebar_tab,
     VIEW3D_MT_no3d_sidebar_tabs_pie,
     NO3D_PP_OT_invoke_navigation,

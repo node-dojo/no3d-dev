@@ -1,7 +1,8 @@
+from . import shortcut_operators
 bl_info = {
     "name": "No3d Asset Developer",
     "author": "NO3D Tools",
-    "version": (4, 6, 4),
+    "version": (4, 6, 16),
     "blender": (5, 0, 0),
     "location": "Asset Browser > Context Menu | 3D Viewport > N-Panel > NO3D Dev",
     "description": "Export marked assets as clean, individual .blend files with frontmatter, thumbnails, and dev notes. WIP folder auto-sync.",
@@ -27,8 +28,12 @@ from bpy.props import (
 from . import aspect_overlay
 from . import stowaway_inspector
 from . import clipboard_paste
+from . import capture_thumbnail
 from . import repo_registration
 from . import saved_file_views
+from . import asset_file_browser
+from . import precision_status
+from . import node_editors
 from . import editor_screenshot
 from . import embed_staging
 from . import header_screenshots
@@ -74,6 +79,9 @@ VIEW_ALIGN_KEY_ITEMS = tuple(
 
 
 class NO3D_AddonPreferences(AddonPreferences):
+    precision_status_warning: BoolProperty(name="Precision Units Warning", default=True)
+    precision_status_original: StringProperty(default="", options={'HIDDEN'})
+
     """Add-on preferences for No3d Asset Developer"""
     bl_idname = __name__
 
@@ -161,6 +169,12 @@ class NO3D_AddonPreferences(AddonPreferences):
         description="Stage local files for already-linked products on save; never publishes remotely",
         default=True,
     )
+
+    interface_capture_path: StringProperty(name="Destination", subtype='DIR_PATH', default='//UI Captures/')
+    interface_capture_clipboard: BoolProperty(name="Clipboard", default=True)
+    viewport_capture_path: StringProperty(name="Destination", subtype='DIR_PATH', default='//Viewport Captures/')
+    viewport_capture_clipboard: BoolProperty(name="Clipboard", default=True)
+    viewport_capture_transparent: BoolProperty(name="Force Film Transparency", default=True)
 
     node_screenshot_path: StringProperty(
         name="Node Screenshot Folder",
@@ -506,7 +520,7 @@ class NO3D_AddonPreferences(AddonPreferences):
         box = layout.box()
         box.label(text="Update Add-on", icon='FILE_REFRESH')
         box.operator(
-            "preferences.addon_update_no3d",
+            shortcut_operators.operator_id("preferences.addon_update_no3d"),
             text="Update Add-on",
             icon='IMPORT'
         )
@@ -535,6 +549,7 @@ def _draw_addon_keymap_items(layout, context):
     sources = (
         ("Viewport Screenshots (3D View)", viewport_screenshot._addon_keymaps),
         ("Node Screenshots (Node Editor)", node_screenshot._addon_keymaps),
+        ("Node Editor Navigation", node_editors._addon_keymaps),
         ("Clipboard / Orientation (3D View)", clipboard_paste._addon_keymaps),
         ("Saved Views (File Browser)", saved_file_views._addon_keymaps),
         ("Add GeoNode Object (3D View)", geonode_object._addon_keymaps),
@@ -739,12 +754,16 @@ def register():
     node_screenshot.register()
     viewport_screenshot.register()
     editor_screenshot.register()
+    capture_thumbnail.register()
     header_screenshots.register()
     viewport_format.register()
     clipboard_paste.register()
     saved_file_views.register()
+    asset_file_browser.register()
+    precision_status.register()
     geonode_object.register()
     viewport_shortcuts.register()
+    node_editors.register()
     power_panel.register()
     transparent_media.register()
     embed_staging.register()
@@ -754,9 +773,11 @@ def register():
     wip_sync.register()
     public_library.register()
     repo_registration.register()
+    shortcut_operators.register(__package__, ('no3d', 'no3d_asset_developer', 'no3d_wip', 'asset', 'preferences'), namespace='wm', overrides={})
 
 
 def unregister():
+    shortcut_operators.unregister()
     power_panel.unregister()
     repo_registration.unregister()
     public_library.unregister()
@@ -766,12 +787,16 @@ def unregister():
     ui.unregister()
     embed_staging.unregister()
     transparent_media.unregister()
+    node_editors.unregister()
     viewport_shortcuts.unregister()
     geonode_object.unregister()
+    precision_status.unregister()
+    asset_file_browser.unregister()
     saved_file_views.unregister()
     clipboard_paste.unregister()
     viewport_format.unregister()
     header_screenshots.unregister()
+    capture_thumbnail.unregister()
     editor_screenshot.unregister()
     viewport_screenshot.unregister()
     node_screenshot.unregister()

@@ -5,6 +5,7 @@ Export (active, all, thumbnails), dependency cleanup, dev notes, addon update.
 """
 
 import glob
+import json
 import logging
 import os
 import platform
@@ -22,6 +23,7 @@ from bpy.types import Operator
 from . import utils
 from . import blend_export
 from . import extraction_methods
+from . import browser_extract
 from . import wip_sync
 from .notes import note_manager
 
@@ -696,111 +698,64 @@ def _run_v3_extraction(asset, directory: str, method: str, prefs) -> tuple[list[
     return errors, warnings
 
 
-class NO3D_OT_extract_v3_active(Operator):
-    """v3.0: Extract the active asset using the method selected in the N-panel."""
-    bl_idname = "asset.extract_v3_active_no3d"
-    bl_label = "Extract Active Asset (v3)"
-    bl_description = "Extract the active asset via the method chosen in the NO3D Dev N-panel"
-    bl_options = {"REGISTER", "UNDO"}
-
-    directory: StringProperty(
-        name="Export Directory",
-        subtype="DIR_PATH",
-        default="",
-    )
+class _BrowserExtraction:
+    active_only = False
 
     def invoke(self, context, event):
-        prefs = _get_prefs_obj()
-        if prefs and prefs.export_library_path:
-            self.directory = prefs.export_library_path
+        try:
+            self.selection_json = json.dumps(browser_extract.capture(context, self.active_only))
+        except (ValueError, RuntimeError) as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+        # The native folder picker is independent of the saved auto-sync path.
         context.window_manager.fileselect_add(self)
-        return {"RUNNING_MODAL"}
+        return {'RUNNING_MODAL'}
 
     def execute(self, context):
         if not self.directory:
-            self.report({"ERROR"}, "No directory selected")
-            return {"CANCELLED"}
-        asset = _get_active_asset(context)
-        if not asset:
-            self.report({"ERROR"}, "No active asset. Select an asset in the Asset Browser.")
-            return {"CANCELLED"}
-
-        method = context.window_manager.no3d_extraction_method
-        prefs = _get_prefs_obj()
-        errors, warnings = _run_v3_extraction(asset, self.directory, method, prefs)
-
-        if errors:
-            for e in errors:
-                log.error(e)
-            self.report({"ERROR"}, "; ".join(errors))
-            return {"CANCELLED"}
-
-        msg = f"Exported '{asset.name}'"
-        if warnings:
-            msg += f" — {len(warnings)} warning(s): {warnings[0]}"
-        self.report({"WARNING" if warnings else "INFO"}, msg)
-        return {"FINISHED"}
-
-
-class NO3D_OT_extract_v3_all(Operator):
-    """v3.0: Extract all visible assets using the selected method."""
-    bl_idname = "asset.extract_v3_all_no3d"
-    bl_label = "Extract All Assets (v3)"
-    bl_description = "Extract all marked assets using the method chosen in the NO3D Dev N-panel"
-    bl_options = {"REGISTER", "UNDO"}
-
-    directory: StringProperty(
-        name="Export Directory",
-        subtype="DIR_PATH",
-        default="",
-    )
-
-    def invoke(self, context, event):
-        prefs = _get_prefs_obj()
-        if prefs and prefs.export_library_path:
-            self.directory = prefs.export_library_path
-        context.window_manager.fileselect_add(self)
-        return {"RUNNING_MODAL"}
-
-    def execute(self, context):
-        if not self.directory:
-            self.report({"ERROR"}, "No directory selected")
-            return {"CANCELLED"}
-
-        assets = utils.get_all_visible_assets(context, "ALL")
-        if not assets:
-            self.report({"ERROR"}, "No assets found. Mark objects/materials as assets first.")
-            return {"CANCELLED"}
-
-        method = context.window_manager.no3d_extraction_method
-        prefs = _get_prefs_obj()
-
-        wm = context.window_manager
-        wm.progress_begin(0, len(assets))
-        exported = 0
-        all_errors: list[str] = []
-        all_warnings: list[str] = []
-
-        for i, asset in enumerate(assets):
-            wm.progress_update(i)
-            errs, warns = _run_v3_extraction(asset, self.directory, method, prefs)
-            if errs:
-                all_errors.extend(errs)
-            else:
-                exported += 1
-            all_warnings.extend(warns)
-
-        wm.progress_end()
-        summary = f"Exported {exported}/{len(assets)} asset(s)"
-        if all_warnings:
-            summary += f" — {len(all_warnings)} warning(s)"
-        if all_errors:
-            for e in all_errors:
-                log.error(e)
-            self.report({"WARNING"}, f"{summary} — {len(all_errors)} error(s)")
+            self.report({'ERROR'}, 'Choose an export folder')
+            return {'CANCELLED'}
+        try:
+            records = (json.loads(self.selection_json) if self.selection_json else
+                       browser_extract.capture(context, self.active_only))
+            if not records:
+                raise ValueError('No selected assets to export')
+            outcomes = browser_extract.export_selection(records, self.directory)
+        except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+        failures = [r for r in outcomes if not r['ok']]
+        succeeded = len(outcomes) - len(failures)
+        summary = f'Exported {succeeded}/{len(outcomes)} selected asset(s)'
+        if failures:
+            for item in failures:
+                log.error('%s: %s', item['name'], item['error'])
+            self.report({'WARNING' if succeeded else 'ERROR'},
+                        summary + ': ' + failures[0]['error'])
         else:
-            self.report({"INFO"}, summary)
-        return {"FINISHED"}
+            self.report({'INFO'}, summary)
+        return {'FINISHED'} if succeeded else {'CANCELLED'}
+
+
+class NO3D_OT_extract_v3_active(_BrowserExtraction, Operator):
+    """Copy the active Asset Browser item to a chosen one-off destination."""
+    bl_idname = 'asset.extract_v3_active_no3d'
+    bl_label = 'Extract Active Asset'
+    bl_description = 'Export the active Asset Browser item to a chosen folder without changing auto-sync'
+    bl_options = {'REGISTER'}
+    active_only = True
+    directory: StringProperty(name='Export Folder', subtype='DIR_PATH', default='')
+    selection_json: StringProperty(options={'HIDDEN', 'SKIP_SAVE'}, default='')
+
+
+class NO3D_OT_extract_v3_all(_BrowserExtraction, Operator):
+    """Copy only the selected Asset Browser items to a one-off destination."""
+    bl_idname = 'asset.extract_v3_all_no3d'
+    bl_label = 'Extract Selected Assets'
+    bl_description = 'Export only the selected Asset Browser items to a chosen folder without changing auto-sync'
+    bl_options = {'REGISTER'}
+    directory: StringProperty(name='Export Folder', subtype='DIR_PATH', default='')
+    selection_json: StringProperty(options={'HIDDEN', 'SKIP_SAVE'}, default='')
 
 
 # ===================================================================
@@ -899,12 +854,14 @@ class NO3D_OT_sync_wip_all(Operator):
             return {"CANCELLED"}
 
         ok, fail, errors = wip_sync.sync_all()
+        skipped = len(wip_sync.get_status().get("skipped", []))
+        suffix = f"; {skipped} linked reference(s) skipped" if skipped else ""
         if fail:
             for e in errors:
                 log.error(e)
-            self.report({"WARNING"}, f"Synced {ok}, {fail} failed (see console)")
+            self.report({"WARNING"}, f"Synced {ok}, {fail} failed{suffix} (see console)")
         else:
-            self.report({"INFO"}, f"Synced {ok} asset(s) to WIP folder")
+            self.report({"INFO"}, f"Synced {ok} asset(s) to WIP folder{suffix}")
         return {"FINISHED"}
 
 

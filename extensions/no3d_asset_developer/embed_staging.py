@@ -1,6 +1,7 @@
 """Geometry Nodes staging tools for dependency-free embedded components."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import re
 
@@ -571,14 +572,14 @@ class NO3D_AD_PT_embed_staging(Panel):
     def draw(self, _context):
         layout = self.layout
         layout.operator(
-            "no3d_asset_developer.stage_embed",
+            shortcut_operators.operator_id("no3d_asset_developer.stage_embed"),
             text="Stage Embed",
             icon='NODETREE',
         )
         layout.label(text="Select a component branch, then stage it.", icon='INFO')
         layout.separator()
         layout.operator(
-            "no3d_asset_developer.bake_embed",
+            shortcut_operators.operator_id("no3d_asset_developer.bake_embed"),
             text="Bake Staged to Embed",
             icon='MODIFIER',
         )

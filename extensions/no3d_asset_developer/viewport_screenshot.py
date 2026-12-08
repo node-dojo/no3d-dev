@@ -35,8 +35,10 @@ def _resolve_output_dir(context) -> str:
     pref_path = ""
     if addon and hasattr(addon, "preferences"):
         # Reuse the same pref as node screenshots — single output folder concept
-        pref_path = (addon.preferences.node_screenshot_path or "").strip()
+        pref_path = (addon.preferences.viewport_capture_path or "").strip()
     if pref_path:
+        if pref_path.startswith("//") and not bpy.data.filepath:
+            return os.path.join(os.path.expanduser("~/Downloads"), pref_path[2:])
         return bpy.path.abspath(pref_path)
     blend = bpy.data.filepath
     if blend:
@@ -356,6 +358,8 @@ def _capture_render_opengl(context, area, region, multiplier, keep_gizmos):
         "resolution_y": rnd.resolution_y,
         "resolution_percentage": rnd.resolution_percentage,
         "file_format": image_settings.file_format,
+        "media_type": getattr(image_settings, "media_type", None),
+        "color_depth": image_settings.color_depth,
         "color_mode": image_settings.color_mode,
         "film_transparent": getattr(rnd, "film_transparent", False),
     }
@@ -369,13 +373,16 @@ def _capture_render_opengl(context, area, region, multiplier, keep_gizmos):
         rnd.resolution_x = region.width * multiplier
         rnd.resolution_y = region.height * multiplier
         rnd.resolution_percentage = 100
+        if hasattr(image_settings, 'media_type'):
+            image_settings.media_type = 'IMAGE'
         image_settings.file_format = 'PNG'
         image_settings.color_mode = 'RGBA'
         # Force transparent film so the OpenGL render produces a real alpha
         # channel regardless of the user's current scene setting. Restored
         # in the finally block from `backup`.
         if hasattr(rnd, "film_transparent"):
-            rnd.film_transparent = True
+            addon = context.preferences.addons.get(__package__)
+            rnd.film_transparent = addon.preferences.viewport_capture_transparent if addon else True
 
         # Override context so the operator targets THIS area/region
         with context.temp_override(area=area, region=region, space_data=space):
@@ -397,8 +404,11 @@ def _capture_render_opengl(context, area, region, multiplier, keep_gizmos):
         rnd.resolution_x = backup["resolution_x"]
         rnd.resolution_y = backup["resolution_y"]
         rnd.resolution_percentage = backup["resolution_percentage"]
+        if backup["media_type"] is not None:
+            image_settings.media_type = backup["media_type"]
         image_settings.file_format = backup["file_format"]
         image_settings.color_mode = backup["color_mode"]
+        image_settings.color_depth = backup["color_depth"]
         if hasattr(rnd, "film_transparent"):
             rnd.film_transparent = backup["film_transparent"]
 
@@ -570,18 +580,20 @@ def _capture_and_process(
     cropped = full[sy:sy + sh, sx:sx + sw, :].copy()
 
     # Methods that don't produce alpha → ensure RGB output (alpha=1)
-    if method in ("SCREEN_CAPTURE", "RENDER_OPENGL"):
+    if method == "SCREEN_CAPTURE":
         cropped[:, :, 3] = 1.0
 
     filename = _build_filename("viewport", method_tag=method)
     final_path = os.path.join(out_dir, filename)
     _write_array_to_png(cropped, final_path)
 
-    clip_ok = _copy_image_to_clipboard(final_path)
+    addon = context.preferences.addons.get(__package__)
+    copy_enabled = addon.preferences.viewport_capture_clipboard if addon else True
+    clip_ok = _copy_image_to_clipboard(final_path) if copy_enabled else False
     if clip_ok:
         msg = f"Viewport screenshot saved to {final_path} — image copied to clipboard"
     else:
-        msg = f"Viewport screenshot saved to {final_path} — clipboard copy unavailable"
+        msg = f"Viewport screenshot saved to {final_path}"
     print(f"[no3d_asset_developer] {msg}")
     return final_path, msg
 
