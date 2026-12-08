@@ -50,6 +50,12 @@ class NO3D_AD_OT_node_revision(bpy.types.Operator):
     number: IntProperty(name='Restore revision', min=1, default=1, options={'SKIP_SAVE'})
 
     @classmethod
+    def description(cls, context, properties):
+        if properties.mode == 'SYNC':
+            return 'Sync now and keep this exact version when you next edit the asset'
+        return cls.bl_description
+
+    @classmethod
     def poll(cls, context):
         return selection(context) is not None
 
@@ -130,7 +136,7 @@ def controls(layout, context):
         box.label(text=msg)
         if ('pending' in msg or 'Draft' in msg or 'failed' in msg) and path:
             box.label(text=path)
-    for actions in [(('SYNC','Sync This Asset Now'),('SHOW','Show Versions')),
+    for actions in [(('SYNC','Save Version Now'),('SHOW','Show Versions')),
                     (('UPDATE','Update Existing'),('VARIANT','Keep as Variant'),('RESTORE','Restore'))]:
         row=box.row(align=True)
         for action, label in actions:

@@ -84,12 +84,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert idle.session_uid in v._dirty
     v._dirty[idle.session_uid] = (time.monotonic()-3, time.monotonic()-3)
     v.tick()
+    assert store.history(root/idle.name)['current']['revision'] == 1
+    paused = time.monotonic() - v.IDLE_SECONDS - 1
+    v._dirty[idle.session_uid] = (paused, paused)
+    v.tick()
     assert store.history(root/idle.name)['current']['revision'] == 2
     control.outputs[0].default_value = 13
     wip_sync._on_save_post(None)
-    assert store.history(root/idle.name)['current']['revision'] == 3
+    assert store.history(root/idle.name)['current']['revision'] == 2
+    # Continuous activity still flushes the latest graph at the maximum dirty age.
+    control.outputs[0].default_value = 14
+    now = time.monotonic()
+    v._dirty[idle.session_uid] = (now - v.MAX_DIRTY_SECONDS - 1, now)
+    v.tick()
+    assert store.history(root/idle.name)['current']['fingerprint'] == v.node_fingerprint.snapshot(idle)['fingerprint']
     wip_sync.sync_all()
-    assert store.history(root/idle.name)['current']['revision'] == 3
+    assert store.history(root/idle.name)['current']['revision'] == 2
     assert not bpy.data.filepath
     assert v.ensure_local().is_dir() and v.usable(v.default_root())
     print('HANDLERS_OK: untitled idle, save-post, Sync All, generated default')

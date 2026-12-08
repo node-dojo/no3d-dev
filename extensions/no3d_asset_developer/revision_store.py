@@ -132,7 +132,8 @@ def recover(folder):
     return history(folder)
 
 
-def commit(folder, staged, info, *, identity, expected, adopt=False, title=None, legacy_asset=None):
+def commit(folder, staged, info, *, identity, expected, adopt=False, title=None, legacy_asset=None,
+           window_seconds=0):
     """Install a verified staged file. expected is the authoring copy's last known head."""
     folder = Path(folder)
     with locked(folder):
@@ -146,11 +147,20 @@ def commit(folder, staged, info, *, identity, expected, adopt=False, title=None,
             raise Conflict('A newer library revision exists')
         if (head and info.get('fingerprint') and
                 all(info.get(key) == head.get(key) for key in ('fingerprint', 'asset_name', 'legacy_name'))):
+            if not window_seconds and head.pop('window_started_at', None) is not None:
+                head['generation'] = head.get('generation', head['revision']) + 1
+                write(folder / MANIFEST, manifest)
             return manifest
         if not manifest:
             manifest = {'schema': 1, 'id': identity, 'title': title or folder.name,
                         'history': []}
-        if actual:
+        timestamp = now()
+        started = head.get('window_started_at')
+        within_window = False
+        if window_seconds and started:
+            elapsed = datetime.fromisoformat(timestamp) - datetime.fromisoformat(started)
+            within_window = 0 <= elapsed.total_seconds() < window_seconds
+        if actual and not within_window:
             if not head:
                 head = {'revision': 1, 'sha256': actual,
                         'time': datetime.fromtimestamp(dest.stat().st_mtime, timezone.utc).isoformat(),
@@ -159,7 +169,13 @@ def commit(folder, staged, info, *, identity, expected, adopt=False, title=None,
         sha = digest(staged)
         if title:
             manifest['title'] = title
-        record = dict(info, sha256=sha, time=now(), revision=head.get('revision', 0) + 1)
+        revision = head['revision'] if within_window else head.get('revision', 0) + 1
+        # Recovery queues acknowledge individual writes, even when the visible revision stays open.
+        generation = head.get('generation', head.get('revision', 0)) + 1
+        record = dict(info, sha256=sha, time=timestamp, revision=revision, generation=generation)
+        record.pop('window_started_at', None)
+        if window_seconds:
+            record['window_started_at'] = started if within_window else timestamp
         manifest['current'] = record
         journal = folder / '.no3d-revision-pending.json'
         with tempfile.NamedTemporaryFile(dir=folder, prefix='.no3d-install-', delete=False) as f:

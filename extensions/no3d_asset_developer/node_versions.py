@@ -15,6 +15,10 @@ import bpy
 
 from . import asset_archive, library_roles, node_fingerprint, revision_store as store
 
+DEFAULT_HISTORY_MINUTES = 30
+IDLE_SECONDS = 30
+MAX_DIRTY_SECONDS = 120
+
 PREFIX = '_no3d_version_'
 STATUS = {}
 _dirty = {}
@@ -32,6 +36,11 @@ def put(g, **values):
     for key, value in values.items():
         if get(g, key) != value:
             g[PREFIX + key] = value
+
+
+def history_interval_seconds():
+    addon = bpy.context.preferences.addons.get(__package__)
+    return 60 * getattr(getattr(addon, 'preferences', None), 'history_minutes', DEFAULT_HISTORY_MINUTES)
 
 
 def default_root():
@@ -153,10 +162,11 @@ def checkpoint(g, **options):
 
 
 def _checkpoint(g, *, root, target=None, title=None, explicit=False, variant=False,
-                expected=None, note=None):
+                expected=None, note=None, automatic=False):
     """The same operation serves Mark, idle, save, explicit sync and Sync All."""
     if not eligible(g):
         raise ValueError('Select a local asset-marked node group')
+    window_seconds = history_interval_seconds() if automatic and not explicit else 0
     folder_name, display = binding(g)
     folder_name = target or folder_name
     display = title or (folder_name if variant else display)
@@ -234,6 +244,9 @@ def _checkpoint(g, *, root, target=None, title=None, explicit=False, variant=Fal
             and previous.get('asset_name') == display):
         if not explicit and old_base != previous['sha256']:
             raise store.Conflict('Select Update Existing to accept the library revision')
+        if not window_seconds and previous.get('window_started_at'):
+            # Seal the already-synced current file without creating an identical ZIP.
+            store.commit(folder, store.current(folder), previous, identity=identity, expected=old_base)
         put(g, id=identity, folder=folder_name, title=display, owner=g.name,
             mode='owner', base=previous['sha256'])
         return status(g, f"Synced to WIP · r{previous['revision']}", folder)
@@ -274,7 +287,7 @@ def _checkpoint(g, *, root, target=None, title=None, explicit=False, variant=Fal
         if online and not draft_reason:
             try:
                 result = store.commit(folder, stage, snap, identity=identity, expected=old_base,
-                                      title=display, adopt=explicit, legacy_asset=legacy_asset)
+                                      title=display, adopt=explicit, legacy_asset=legacy_asset, window_seconds=window_seconds)
             except store.Conflict as exc:
                 if explicit:
                     raise
@@ -304,9 +317,13 @@ def _checkpoint(g, *, root, target=None, title=None, explicit=False, variant=Fal
             id=identity, base=old_base, sent=0, reason=draft_reason, draft_id=get(g, 'draft_id'))
         if draft_reason:
             queue['reason'] = draft_reason
-        store.write(queue_path, queue)
         last = store.history(local).get('current', {})
-        store.commit(local, stage, snap, identity=queue['id'], expected=last.get('sha256', ''), title=display)
+        if (last and queue['sent'] == last.get('generation', last['revision'])
+                and not queue['reason'] and identity == queue['id']):
+            queue['base'] = old_base
+        store.write(queue_path, queue)
+        store.commit(local, stage, snap, identity=queue['id'], expected=last.get('sha256', ''),
+                     title=display, window_seconds=window_seconds)
         if not competing and get(g, 'mode') != 'reference':
             put(g, id=identity, folder=folder_name, title=display, owner=g.name)
         if archived:
@@ -349,10 +366,14 @@ def _replay(queue_path, queue, folder):
         return
     records = manifest['history'] + [manifest['current']]
     for item in records:
-        if item['revision'] <= queue['sent']:
+        generation = item.get('generation', item['revision'])
+        if generation <= queue['sent']:
             continue
         head = store.history(folder).get('current', {})
         already = head.get('sha256') == item['sha256'] and head.get('fingerprint') == item['fingerprint']
+        working = 'archive' not in item and bool(item.get('window_started_at'))
+        if already and not working and head.get('window_started_at'):
+            store.commit(folder, store.current(folder), head, identity=queue['id'], expected=head['sha256'])
         if not already:
             with tempfile.TemporaryDirectory(prefix='no3d-replay-') as tmp:
                 src = store.current(local)
@@ -366,13 +387,14 @@ def _replay(queue_path, queue, folder):
                 info = {k:v for k,v in item.items() if k not in {'sha256','revision','archive','time'}}
                 try:
                     result = store.commit(folder, src, info, identity=queue['id'], expected=queue['base'],
-                                          title=queue['title'])
+                                          title=queue['title'],
+                                          window_seconds=history_interval_seconds() if working else 0)
                 except store.Conflict as exc:
                     queue['reason'] = str(exc)
                     store.write(queue_path, queue)
                     return
                 head = result['current']
-        queue.update(sent=item['revision'], base=head['sha256'])
+        queue.update(sent=generation, base=head['sha256'])
         store.write(queue_path, queue)
         for g in bpy.data.node_groups:
             if get(g, 'draft_id') == queue['draft_id'] and get(g, 'id') == queue['id']:
@@ -461,10 +483,13 @@ def tick():
             for g in bpy.data.node_groups:
                 if eligible(g):
                     sig = node_fingerprint.snapshot(g)['fingerprint']
-                    baseline = _observed.setdefault(g.session_uid, sig)
-                    if baseline != sig and g.session_uid not in _dirty:
-                        _dirty[g.session_uid] = (t-2, t-2)
-        ready = {uid for uid,(first,last) in _dirty.items() if t-last >= 2 or t-first >= 20}
+                    baseline = _observed.get(g.session_uid)
+                    if baseline is None:
+                        if not _dirty.keys() & dependencies(g):
+                            _observed[g.session_uid] = sig
+                    elif baseline != sig and g.session_uid not in _dirty:
+                        _dirty[g.session_uid] = (t, t)
+        ready = {uid for uid,(first,last) in _dirty.items() if t-last >= IDLE_SECONDS or t-first >= MAX_DIRTY_SECONDS}
         if ready and wip_sync._is_auto_enabled('no3d_wip_auto_save'):
             for uid in ready:
                 _dirty.pop(uid, None)
@@ -475,7 +500,7 @@ def tick():
                     sig = node_fingerprint.snapshot(g)['fingerprint']
                     if _observed.get(g.session_uid) == sig:
                         continue
-                    message = checkpoint(g)
+                    message = checkpoint(g, automatic=True)
                     if 'verification failed' in message:
                         _dirty[g.session_uid] = (t + 30, t + 30)
                     else:

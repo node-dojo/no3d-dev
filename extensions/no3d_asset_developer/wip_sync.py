@@ -230,7 +230,7 @@ def sync_one(asset, wip_folder: str, prefs=None) -> tuple[bool, str]:
     if node_versions.eligible(asset):
         try:
             root = None if wip_folder == get_wip_folder() else wip_folder
-            msg = node_versions.checkpoint(asset, root=root)
+            msg = node_versions.checkpoint(asset, root=root, automatic=True)
             return msg.startswith('Synced to WIP'), msg
         except Exception as exc:
             return False, f"Node checkpoint failed: {exc}"

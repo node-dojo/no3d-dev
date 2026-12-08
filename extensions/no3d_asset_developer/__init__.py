@@ -103,6 +103,12 @@ class NO3D_AddonPreferences(AddonPreferences):
         name="World Z Lock", items=VIEW_ALIGN_KEY_ITEMS, default="Z"
     )
 
+    history_minutes: IntProperty(
+        name="History Interval (min)",
+        description="Group automatic node asset updates into one version for this many minutes",
+        default=wip_sync.node_versions.DEFAULT_HISTORY_MINUTES, min=1, max=1440,
+    )
+
     default_vendor: StringProperty(
         name="Default Vendor",
         description="Default vendor name for exported assets",

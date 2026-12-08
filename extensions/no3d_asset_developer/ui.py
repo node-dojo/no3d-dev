@@ -123,6 +123,9 @@ def _draw_extract_v3(self, context):
         toggles.prop(wm, "no3d_wip_auto_mark")
         toggles.prop(wm, "no3d_wip_auto_save")
         toggles.prop(wm, "no3d_wip_auto_rename")
+        addon = context.preferences.addons.get(__package__)
+        if addon:
+            toggles.prop(addon.preferences, "history_minutes")
 
         status = wip_sync.get_status()
         if status.get("msg"):
