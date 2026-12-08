@@ -1,0 +1,1 @@
+- 2026-12-08 — Asset Manager v3.5 Beta built and tested in the requested bracket scene. The v3 rollback installer passed a full package switch. See [verification report](task-asset-versions-report.md).

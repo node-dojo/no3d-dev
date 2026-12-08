@@ -359,7 +359,7 @@ def _build_frontmatter_string(fm: dict) -> str:
     return "\n".join(lines)
 
 
-def generate_asset_frontmatter(asset, target_dir: str, prefs=None, overwrite: bool = False) -> str | None:
+def generate_asset_frontmatter(asset, target_dir: str, prefs=None, overwrite: bool = False, *, folder_name=None) -> str | None:
     """Write ``desc_{AssetName}.md`` with YAML frontmatter.
 
     * If ``{Name}.json`` exists in *target_dir*, seed from it.
@@ -368,7 +368,7 @@ def generate_asset_frontmatter(asset, target_dir: str, prefs=None, overwrite: bo
 
     Returns the written file path, or ``None`` on error.
     """
-    asset_name = getattr(asset, "name", "asset")
+    asset_name = folder_name or getattr(asset, "name", "asset")
 
     # Target folder is target_dir/asset_name
     asset_folder = os.path.join(target_dir, asset_name)
@@ -500,9 +500,9 @@ def thumbnail_preview_signature(asset):
     return hashlib.sha256(str(size).encode() + pixels).hexdigest()
 
 
-def export_asset_thumbnail(asset, target_dir: str, overwrite: bool = True) -> str | None:
+def export_asset_thumbnail(asset, target_dir: str, overwrite: bool = True, *, folder_name=None) -> str | None:
     """Export asset thumbnail as a PNG to ``target_dir/{asset_name}/icon_{asset_name}.png``."""
-    asset_name = getattr(asset, "name", "asset")
+    asset_name = folder_name or getattr(asset, "name", "asset")
     asset_folder = os.path.join(target_dir, asset_name)
     os.makedirs(asset_folder, exist_ok=True)
     thumbnail_path = os.path.join(asset_folder, f"icon_{asset_name}.png")

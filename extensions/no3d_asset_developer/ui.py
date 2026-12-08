@@ -16,7 +16,7 @@ from . import aspect_overlay
 from . import editor_screenshot
 from . import header_screenshots  # noqa: F401  (operators registered separately)
 from . import viewport_format
-from . import wip_sync
+from . import wip_sync, revision_ui
 from . import public_library
 from .notes import note_manager
 
@@ -94,6 +94,8 @@ def _draw_extract_v3(self, context):
     extract_row.operator(shortcut_operators.operator_id("asset.extract_v3_active_no3d"), text="Extract Active", icon='EXPORT')
     extract_row.operator(shortcut_operators.operator_id("asset.extract_v3_all_no3d"), text="Extract Selected", icon='PACKAGE')
 
+    revision_ui.controls(layout, context)
+
     # WIP folder stays visible; its behavioral settings are tucked away.
     wip_box = layout.box()
     wip_box.label(text="WIP Library", icon='FILE_FOLDER')
@@ -103,6 +105,8 @@ def _draw_extract_v3(self, context):
     else:
         wip_box.prop(wm, "no3d_wip_folder", text="Folder")
 
+    if wip_sync.get_wip_folder() != wip_sync.configured_wip_folder():
+        wip_box.label(text='Local autosave · ' + wip_sync.get_wip_folder(), icon='FILE_FOLDER')
     if not wip_folder_set:
         warn = wip_box.box()
         warn.alert = True
@@ -244,7 +248,7 @@ def _draw_extract_v3(self, context):
 
 class NO3D_PT_extract_v3(Panel):
     """3D Viewport N-panel."""
-    bl_label = "No3d Asset Manager v3"
+    bl_label = "No3d Asset Manager v3.5 Beta"
     bl_idname = "NO3D_PT_extract_v3"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
@@ -255,7 +259,7 @@ class NO3D_PT_extract_v3(Panel):
 
 class NO3D_PT_extract_v3_assetbrowser(Panel):
     """Same panel, mounted in the Asset Browser's right TOOL_PROPS column."""
-    bl_label = "No3d Asset Manager v3"
+    bl_label = "No3d Asset Manager v3.5 Beta"
     bl_idname = "NO3D_PT_extract_v3_assetbrowser"
     bl_space_type = 'FILE_BROWSER'
     bl_region_type = 'TOOL_PROPS'

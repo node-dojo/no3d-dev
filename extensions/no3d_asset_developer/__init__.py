@@ -1,8 +1,8 @@
 from . import shortcut_operators
 bl_info = {
-    "name": "No3d Asset Developer",
+    "name": "No3d Asset Manager v3.5 Beta",
     "author": "NO3D Tools",
-    "version": (4, 6, 16),
+    "version": (3, 5, 0),
     "blender": (5, 0, 0),
     "location": "Asset Browser > Context Menu | 3D Viewport > N-Panel > NO3D Dev",
     "description": "Export marked assets as clean, individual .blend files with frontmatter, thumbnails, and dev notes. WIP folder auto-sync.",
@@ -48,7 +48,7 @@ from . import viewport_shortcuts
 from . import viewport_screenshot
 from . import transparent_media
 from . import wip
-from . import wip_sync
+from . import wip_sync, revision_ui
 from . import public_library
 from .notes import note_manager
 
@@ -119,7 +119,7 @@ class NO3D_AddonPreferences(AddonPreferences):
         name="Export Library Path",
         description="Default export directory for assets",
         subtype='DIR_PATH',
-        default="/Users/joebowers/Library/CloudStorage/Dropbox/Caveman Creative/THE WELL_Digital Assets/THE WELL_play files/WIP-Autosave Assets/",
+        default="",
     )
 
     public_library_path: StringProperty(
@@ -771,6 +771,7 @@ def register():
     stowaway_inspector.register()
     wip.register()
     wip_sync.register()
+    revision_ui.register()
     public_library.register()
     repo_registration.register()
     shortcut_operators.register(__package__, ('no3d', 'no3d_asset_developer', 'no3d_wip', 'asset', 'preferences'), namespace='wm', overrides={})
@@ -781,6 +782,7 @@ def unregister():
     power_panel.unregister()
     repo_registration.unregister()
     public_library.unregister()
+    revision_ui.unregister()
     wip_sync.unregister()
     wip.unregister()
     stowaway_inspector.unregister()

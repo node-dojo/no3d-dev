@@ -26,7 +26,7 @@ import bpy
 from bpy.app.handlers import persistent
 
 from . import extraction_methods
-from . import library_roles
+from . import library_roles, node_versions
 from . import utils
 from .notes import note_manager
 
@@ -68,7 +68,7 @@ def get_file_wip_folder() -> str:
     return bpy.path.abspath(path) if path else ""
 
 
-def get_wip_folder() -> str:
+def configured_wip_folder() -> str:
     """Resolve the configured WIP folder, or '' if unset."""
     scene = getattr(bpy.context, "scene", None)
     if scene is not None and getattr(scene, "no3d_wip_use_file_folder", False):
@@ -81,6 +81,14 @@ def get_wip_folder() -> str:
         if addon and hasattr(addon, "preferences"):
             path = getattr(addon.preferences, "export_library_path", "") or ""
     return bpy.path.abspath(path) if path else ""
+
+
+def get_wip_folder() -> str:
+    """Effective folder for display; drawing the UI never creates directories."""
+    requested = configured_wip_folder()
+    if requested and node_versions.usable(requested):
+        return requested
+    return str(node_versions.default_root())
 
 
 def _is_auto_enabled(flag: str) -> bool:
@@ -218,6 +226,18 @@ def sync_one(asset, wip_folder: str, prefs=None) -> tuple[bool, str]:
     Always overwrites .blend and thumbnail; preserves frontmatter and notes.
     Returns (ok, message).
     """
+    if node_versions.eligible(asset):
+        try:
+            root = None if wip_folder == get_wip_folder() else wip_folder
+            msg = node_versions.checkpoint(asset, root=root)
+            return msg.startswith('Synced to WIP'), msg
+        except Exception as exc:
+            return False, f"Node checkpoint failed: {exc}"
+    if wip_folder == str(node_versions.default_root()):
+        try:
+            node_versions.ensure_local()
+        except (ValueError, OSError) as exc:
+            return False, str(exc)
     if not wip_folder:
         return False, "WIP folder not set"
     if asset is not None and asset.library is not None:
@@ -287,6 +307,8 @@ def _sync_batch(assets, wip_folder, prefs):
                 ok, msg = sync_one(asset, wip_folder, prefs)
                 if ok:
                     ok_count += 1
+                elif msg == 'Earlier working copy':
+                    continue
                 else:
                     errors.append(f"{asset.name}: {msg}")
     except Exception as exc:
@@ -327,6 +349,9 @@ def sync_changed() -> tuple[int, list[str]]:
 
     changed = []
     for asset in assets:
+        if node_versions.eligible(asset):
+            changed.append(asset)
+            continue
         record = state.get("assets", {}).get(asset.name)
         last = record.get("source_mtime", 0.0) if record else 0.0
         # If never synced or source has advanced, re-sync.
@@ -354,6 +379,8 @@ def rename_folder(old_name: str, new_name: str) -> bool:
         return False
     old_dir = os.path.join(wip_folder, old_name)
     new_dir = os.path.join(wip_folder, new_name)
+    if os.path.isfile(os.path.join(old_dir, node_versions.store.MANIFEST)):
+        return False
     if not os.path.isdir(old_dir):
         return False
     if os.path.exists(new_dir):
@@ -418,7 +445,8 @@ def _diff_and_react() -> None:
         old_name = next(iter(removed))
         new_name = next(iter(added))
         if _is_auto_enabled("no3d_wip_auto_rename"):
-            if rename_folder(old_name, new_name):
+            if (not node_versions.eligible(_asset_by_name(new_name))
+                    and rename_folder(old_name, new_name)):
                 _set_status(f"Renamed '{old_name}' -> '{new_name}'", 1)
                 _last_asset_names = current
                 return
@@ -451,6 +479,7 @@ def _diff_and_react() -> None:
 def _on_depsgraph_update(scene, depsgraph):
     """Cheap debounced check: only diff once per DEBOUNCE_SECONDS."""
     global _last_depsgraph_tick
+    node_versions.note_updates(depsgraph)
     now = time.time()
     if now - _last_depsgraph_tick < DEBOUNCE_SECONDS:
         return
@@ -477,6 +506,7 @@ def _on_load_post(_dummy):
     """Reset the asset-name snapshot so it re-seeds on the next depsgraph tick."""
     global _last_asset_names
     _last_asset_names = None
+    node_versions.reset()
 
 
 # ---------------------------------------------------------------------------
@@ -500,6 +530,8 @@ def register():
     _last_asset_names = None
 
     handlers = bpy.app.handlers
+    if not bpy.app.timers.is_registered(node_versions.tick):
+        bpy.app.timers.register(node_versions.tick, first_interval=2, persistent=True)
     if _on_depsgraph_update not in handlers.depsgraph_update_post:
         handlers.depsgraph_update_post.append(_on_depsgraph_update)
     if _on_save_post not in handlers.save_post:
@@ -509,6 +541,9 @@ def register():
 
 
 def unregister():
+    if bpy.app.timers.is_registered(node_versions.tick):
+        bpy.app.timers.unregister(node_versions.tick)
+    node_versions.reset()
     handlers = bpy.app.handlers
     for handler_list, fn in (
         (handlers.depsgraph_update_post, _on_depsgraph_update),
