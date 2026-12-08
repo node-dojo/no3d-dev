@@ -13,7 +13,7 @@ import zipfile
 
 import bpy
 
-from . import library_roles, node_fingerprint, revision_store as store
+from . import asset_archive, library_roles, node_fingerprint, revision_store as store
 
 PREFIX = '_no3d_version_'
 STATUS = {}
@@ -144,14 +144,19 @@ def pending_dir(g, root):
     return queue_dir(root, token)
 
 
-def checkpoint(g, *, target=None, title=None, explicit=False, variant=False,
-               expected=None, note=None, root=None):
+def checkpoint(g, **options):
+    root = Path(options.pop('root', None) or requested_root())
+    if root == default_root():
+        ensure_local()
+    with asset_archive.library_lock(root):
+        return _checkpoint(g, root=root, **options)
+
+
+def _checkpoint(g, *, root, target=None, title=None, explicit=False, variant=False,
+                expected=None, note=None):
     """The same operation serves Mark, idle, save, explicit sync and Sync All."""
     if not eligible(g):
         raise ValueError('Select a local asset-marked node group')
-    root = Path(root) if root else requested_root()
-    if root == default_root():
-        ensure_local()
     folder_name, display = binding(g)
     folder_name = target or folder_name
     display = title or (folder_name if variant else display)
@@ -178,6 +183,14 @@ def checkpoint(g, *, target=None, title=None, explicit=False, variant=False,
             raise ValueError('Choose an unused name for the variant')
         old_base, identity = '', ''
     online = usable(root)
+    archived = asset_archive.archived_to(folder) if online else None
+    if archived:
+        if explicit:
+            raise ValueError(f'This package is archived at {archived}')
+        previous = store.history(archived).get('current', {})
+        if previous.get('fingerprint') == snap['fingerprint']:
+            return status(g, asset_archive.ARCHIVED, archived)
+        draft_reason = 'Asset is archived'
     if online and not explicit and get(g, 'draft_id'):
         pending = queue_dir(root, get(g, 'draft_id')) / 'pending.json'
         if pending.is_file():
@@ -296,6 +309,8 @@ def checkpoint(g, *, target=None, title=None, explicit=False, variant=False,
         store.commit(local, stage, snap, identity=queue['id'], expected=last.get('sha256', ''), title=display)
         if not competing and get(g, 'mode') != 'reference':
             put(g, id=identity, folder=folder_name, title=display, owner=g.name)
+        if archived:
+            return status(g, 'Archived · changes saved to local draft', local)
         label = 'Draft saved · choose Update or Variant' if queue['reason'] else 'Saved locally · WIP sync pending'
         return status(g, label, local)
 
@@ -321,7 +336,13 @@ def replay(queue_path):
     root = Path(queue['destination'])
     if queue['reason'] or not usable(root):
         return
-    folder = store.child(root, queue['folder'])
+    with asset_archive.library_lock(root):
+        folder = store.child(root, queue['folder'])
+        if not asset_archive.archived_to(folder):
+            _replay(queue_path, queue, folder)
+
+
+def _replay(queue_path, queue, folder):
     local = store.child(queue_path.parent, queue['folder'])
     manifest = store.history(local)
     if not manifest:
@@ -367,6 +388,11 @@ def remember_reference(g, owner):
 
 def restore(g, revision):
     folder = package(g)
+    with asset_archive.library_lock(folder.parent):
+        return _restore(g, revision, folder)
+
+
+def _restore(g, revision, folder):
     manifest = store.history(folder)
     record = next((r for r in manifest.get('history', []) if r['revision'] == revision), None)
     if not record:

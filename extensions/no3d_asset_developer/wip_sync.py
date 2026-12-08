@@ -26,7 +26,8 @@ import bpy
 from bpy.app.handlers import persistent
 
 from . import extraction_methods
-from . import library_roles, node_versions
+from . import asset_archive, library_roles, node_versions
+from pathlib import Path
 from . import utils
 from .notes import note_manager
 
@@ -252,6 +253,17 @@ def sync_one(asset, wip_folder: str, prefs=None) -> tuple[bool, str]:
     if asset is None or not getattr(asset, "asset_data", None):
         return False, "Not an asset"
 
+    try:
+        with asset_archive.library_lock(wip_folder):
+            folder = node_versions.store.child(Path(wip_folder), asset.name)
+            if asset_archive.archived_to(folder):
+                return False, asset_archive.ARCHIVED
+            return _sync_legacy_asset(asset, wip_folder, prefs)
+    except (OSError, ValueError) as exc:
+        return False, str(exc)
+
+
+def _sync_legacy_asset(asset, wip_folder, prefs):
     method = _wm_get("no3d_extraction_method", "DATABLOCK_WRITE")
     source = bpy.data.filepath
     if method == "TEMPLATE_APPEND" and not source:
@@ -302,12 +314,12 @@ def _sync_batch(assets, wip_folder, prefs):
     ok_count = 0
     errors = []
     try:
-        with extraction_methods.batch_exports():
+        with asset_archive.library_lock(wip_folder), extraction_methods.batch_exports():
             for asset in assets:
                 ok, msg = sync_one(asset, wip_folder, prefs)
                 if ok:
                     ok_count += 1
-                elif msg == 'Earlier working copy':
+                elif msg == 'Earlier working copy' or msg.startswith(asset_archive.ARCHIVED):
                     continue
                 else:
                     errors.append(f"{asset.name}: {msg}")
@@ -376,6 +388,14 @@ def rename_folder(old_name: str, new_name: str) -> bool:
     """
     wip_folder = get_wip_folder()
     if not wip_folder:
+        return False
+    with asset_archive.library_lock(wip_folder):
+        return _rename_folder(wip_folder, old_name, new_name)
+
+
+def _rename_folder(wip_folder, old_name, new_name):
+    dest = node_versions.store.child(Path(wip_folder), new_name)
+    if asset_archive.archived_to(dest):
         return False
     old_dir = os.path.join(wip_folder, old_name)
     new_dir = os.path.join(wip_folder, new_name)

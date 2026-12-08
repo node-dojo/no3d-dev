@@ -1,1 +1,2 @@
 - 2026-12-08 — Asset Manager v3.5 Beta built and tested in the requested bracket scene. The v3 rollback installer passed a full package switch. See [verification report](task-asset-versions-report.md).
+- 2026-12-08 — Archive Asset installed in v3.5 Beta 2 and verified with a real Asset Browser selection and a disposable bracket package. See [archive verification](task-archive-asset-report.md).

@@ -94,6 +94,8 @@ def _draw_extract_v3(self, context):
     extract_row.operator(shortcut_operators.operator_id("asset.extract_v3_active_no3d"), text="Extract Active", icon='EXPORT')
     extract_row.operator(shortcut_operators.operator_id("asset.extract_v3_all_no3d"), text="Extract Selected", icon='PACKAGE')
 
+    if context.area.ui_type == 'ASSETS':
+        layout.operator("asset.no3d_archive_asset", icon='FILE_FOLDER')
     revision_ui.controls(layout, context)
 
     # WIP folder stays visible; its behavioral settings are tucked away.
@@ -349,6 +351,7 @@ def draw_asset_browser_context_menu(self, context):
     )
     layout.operator("wm.no3d_open_asset_file_browser", icon='FILE_FOLDER')
     layout.operator("wm.no3d_reveal_asset_blend_file", icon='FILE')
+    layout.operator("asset.no3d_archive_asset", icon='FILE_FOLDER')
     layout.separator()
     layout.menu("NO3D_MT_asset_export_menu", text="NO3D Export Tools", icon='TOOL_SETTINGS')
 

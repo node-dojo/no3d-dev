@@ -65,8 +65,9 @@ def digest(path):
 
 
 @contextmanager
-def locked(folder):
-    folder.mkdir(parents=True, exist_ok=True)
+def locked(folder, *, create=True):
+    if create:
+        folder.mkdir(parents=True, exist_ok=True)
     with (folder / '.no3d-revision.lock').open('a+b') as f:
         if os.name == 'nt':
             import msvcrt

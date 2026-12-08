@@ -48,7 +48,7 @@ from . import viewport_shortcuts
 from . import viewport_screenshot
 from . import transparent_media
 from . import wip
-from . import wip_sync, revision_ui
+from . import asset_archive, wip_sync, revision_ui
 from . import public_library
 from .notes import note_manager
 
@@ -767,6 +767,7 @@ def register():
     power_panel.register()
     transparent_media.register()
     embed_staging.register()
+    bpy.utils.register_class(asset_archive.NO3D_AD_OT_archive_asset)
     ui.register()
     stowaway_inspector.register()
     wip.register()
@@ -787,6 +788,7 @@ def unregister():
     wip.unregister()
     stowaway_inspector.unregister()
     ui.unregister()
+    bpy.utils.unregister_class(asset_archive.NO3D_AD_OT_archive_asset)
     embed_staging.unregister()
     transparent_media.unregister()
     node_editors.unregister()
