@@ -1,6 +1,7 @@
 """Declarative catalog and searchable launcher for Feature Tools."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 from dataclasses import dataclass
 
@@ -73,7 +74,7 @@ def draw_feature_tools(layout):
     column = layout.column(align=True)
     column.scale_y = 1.25
     for spec in registered_feature_tools():
-        column.operator(spec.operator, text=spec.label, icon=spec.icon)
+        column.operator(shortcut_operators.operator_id(spec.operator), text=spec.label, icon=spec.icon)
 
 
 class NO3D_CAD_OT_feature_tool_search(Operator):

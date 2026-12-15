@@ -1,7 +1,7 @@
 """Registered and user-facing identities for No3d CAD.wip."""
 
-ADDON_NAME = "No3d CAD.wip"
-NPANEL_CATEGORY = "NO3D Dev"
+ADDON_NAME = "No3d Modeling"
+NPANEL_CATEGORY = "Modeling"
 
 RELOAD_OT = "no3d_cad.reload_wip"
 ADD_SPLIT_PLANE_OT = "no3d_cad.add_split_with_plane"
@@ -10,6 +10,8 @@ SET_REFERENCE_FEATURE_OT = "no3d_cad.set_reference_feature"
 SET_EMBED_FEATURE_OT = "no3d_cad.set_embed_feature"
 RELINK_REFERENCED_OBJECT_OT = "no3d_cad.relink_referenced_object"
 FEATURE_TOOL_SEARCH_OT = "no3d_cad.feature_tool_search"
+FEATURE_TOOLS_PIE_OT = "view3d.no3d_feature_tools_pie"
+ATTRIBUTE_PIE_OT = "view3d.no3d_attribute_pie"
 ADD_MESH_LINE_OT = "no3d_cad.add_mesh_line"
 ADD_MESH_LINE_FEATURE_OT = "no3d_cad.add_mesh_line_feature"
 EMBED_SELECTED_FTOOLS_OT = "no3d_cad.embed_selected_ftools"

@@ -1,6 +1,7 @@
 """Expose assigned Object inputs through group interfaces without losing values."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import bpy
 from bpy.types import Operator
@@ -217,7 +218,7 @@ class NO3D_CAD_OT_promote_object_inputs(Operator):
 
 
 def draw_node_action(layout):
-    layout.operator(ids.PROMOTE_OBJECT_INPUTS_OT, icon="NODE_SOCKET_OBJECT")
+    layout.operator(shortcut_operators.operator_id(ids.PROMOTE_OBJECT_INPUTS_OT), icon="NODE_SOCKET_OBJECT")
 
 
 CLASSES = (NO3D_CAD_OT_promote_object_inputs,)

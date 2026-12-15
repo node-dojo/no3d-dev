@@ -1,6 +1,7 @@
 """General utilities for Object datablocks referenced by UI properties."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import bpy
 from bpy.props import StringProperty
@@ -102,7 +103,7 @@ def draw_button_context(self, context):
         return
     self.layout.separator()
     operator = self.layout.operator(
-        ids.RELINK_REFERENCED_OBJECT_OT,
+        shortcut_operators.operator_id(ids.RELINK_REFERENCED_OBJECT_OT),
         text="Relink Object to Current Scene",
         icon="OUTLINER_OB_MESH" if obj.type == "MESH" else "OBJECT_DATA",
     )

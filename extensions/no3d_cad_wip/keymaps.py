@@ -26,6 +26,9 @@ SHORTCUTS = (
         "3D View", "VIEW_3D", ids.ADD_MESH_LINE_FEATURE_OT, "FOUR", shift=True, oskey=True,
     ),
     ShortcutSpec(
-        "3D View", "VIEW_3D", ids.EMBED_SELECTED_FTOOLS_OT, "F", shift=True, oskey=True,
+        "3D View", "VIEW_3D", ids.FEATURE_TOOLS_PIE_OT, "F", shift=True, oskey=True,
+    ),
+    ShortcutSpec(
+        "3D View", "VIEW_3D", ids.ATTRIBUTE_PIE_OT, "A", shift=True, oskey=True,
     ),
 )

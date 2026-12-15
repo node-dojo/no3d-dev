@@ -3,7 +3,9 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'extensions'))
 import no3d_nu3ds as addon
 addon.register()
-from no3d_nu3ds import attributes as a
+import no3d_cad_wip as modeling
+modeling.register()
+from no3d_cad_wip import attributes as a
 bpy.ops.object.mode_set(mode='EDIT');bpy.context.tool_settings.mesh_select_mode=(False,True,False)
 assert bpy.ops.mesh.nu3ds_attribute_new()=={'FINISHED'}
 m=bpy.context.object.data
@@ -47,4 +49,5 @@ bpy.ops.object.mode_set(mode='OBJECT')
 copy=obj.copy();copy.data=m;bpy.context.collection.objects.link(copy);assert copy.data.nu3ds_attribute_group==g
 bpy.ops.wm.save_as_mainfile(filepath='/tmp/nu3ds-attributes-test.blend')
 print('ATTRIBUTES_V0_OK')
+modeling.unregister()
 addon.unregister()

@@ -1,6 +1,7 @@
 """Minimal, node-group-swappable F-Tool scaffold."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import uuid
 
@@ -27,7 +28,7 @@ TOOL_KEY = "no3d_feature_tool"
 FEATURE_TOOL_SPEC = FeatureToolSpec(
     id="generic",
     label="New F-Tool",
-    description="Create a generic reference object and embedded feature",
+    description="Create a Child object and embedded feature",
     operator=ids.ADD_GENERIC_FTOOL_OT,
     icon="NODETREE",
     order=10,
@@ -193,7 +194,7 @@ class NO3D_CAD_OT_set_reference_feature(_NO3D_CAD_OT_set_feature_base, Operator)
     """Swap the Geometry Nodes feature on this F-Tool's reference object"""
 
     bl_idname = ids.SET_REFERENCE_FEATURE_OT
-    bl_label = "Set Reference Feature"
+    bl_label = "Set Child Feature"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -204,7 +205,7 @@ class NO3D_CAD_OT_set_reference_feature(_NO3D_CAD_OT_set_feature_base, Operator)
             return {"CANCELLED"}
         reference_modifier = instance[2]
         if reference_modifier is None:
-            self.report({"ERROR"}, "The reference object has no Geometry Nodes modifier")
+            self.report({"ERROR"}, "The Child object has no Geometry Nodes modifier")
             return {"CANCELLED"}
         reference_modifier.node_group = group
         return {"FINISHED"}
@@ -238,7 +239,7 @@ class NO3D_CAD_OT_add_generic_ftool(Operator):
 
     bl_idname = ids.ADD_GENERIC_FTOOL_OT
     bl_label = "New F-Tool"
-    bl_description = "Create a generic reference object and embedded feature with independently swappable node groups"
+    bl_description = "Create a Child object and embedded feature with independently swappable node groups"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -325,22 +326,22 @@ def draw_instance_config(layout, context):
     if not instances:
         return
     layout.separator()
-    layout.label(text="Active F-Tool", icon="MOD_NODES")
+    layout.label(text="Active F-Tool", icon="NODETREE")
     for instance_id, _owner, reference, reference_modifier, embed_node, object_input in instances:
         box = layout.box()
         box.label(text=f"F-Tool {instance_id[:8]}")
         if reference is not None:
-            box.prop(reference, "name", text="Reference")
+            box.prop(reference, "name", text="Child")
         if reference_modifier is not None:
             operator = box.operator(
-                ids.SET_REFERENCE_FEATURE_OT,
-                text=f"Reference: {reference_modifier.node_group.name}",
+                shortcut_operators.operator_id(ids.SET_REFERENCE_FEATURE_OT),
+                text=f"Child: {reference_modifier.node_group.name}",
                 icon="NODETREE",
             )
             operator.instance_id = instance_id
         operator = box.operator(
-            ids.SET_EMBED_FEATURE_OT,
-            text=f"Embed: {embed_node.node_tree.name}",
+            shortcut_operators.operator_id(ids.SET_EMBED_FEATURE_OT),
+            text=f"Parent Embed: {embed_node.node_tree.name}",
             icon="NODETREE",
         )
         operator.instance_id = instance_id

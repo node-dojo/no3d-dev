@@ -63,6 +63,38 @@ def node_cursor_location(context):
     return tuple(location) if location is not None else (0.0, 0.0)
 
 
+def visible_geometry_node_editor(context):
+    """Use the invoking GN editor, or one unambiguous visible editor on this screen.
+
+    A pinned editor's current nested tree is intentional, even when it belongs
+    to another object. Never substitute an object's modifier root for it.
+    """
+    def candidate(area):
+        if area is None or area.type != 'NODE_EDITOR':
+            return None
+        space = area.spaces.active
+        tree = getattr(space, 'edit_tree', None)
+        if getattr(space, 'tree_type', None) != 'GeometryNodeTree' or tree is None:
+            return None
+        if tree.bl_idname != 'GeometryNodeTree':
+            return None
+        region = next((r for r in area.regions if r.type == 'WINDOW'), None)
+        return (area, region, tree) if region is not None else None
+
+    target = candidate(getattr(context, 'area', None))
+    if target is None:
+        screen = getattr(context, 'screen', None)
+        targets = [item for area in screen.areas if (item := candidate(area))] if screen else []
+        if not targets:
+            raise ValueError('Open a Geometry Nodes editor with a node group')
+        if len(targets) != 1:
+            raise ValueError('Multiple Geometry Nodes editors; open Attribute Palette in the destination editor')
+        target = targets[0]
+    if not target[2].is_editable:
+        raise ValueError('The open Geometry Nodes group is read-only')
+    return target
+
+
 def _tree_contains(root, target):
     pending = [root] if root is not None else []
     visited = set()

@@ -1,8 +1,8 @@
 schema_version = "1.0.0"
 
 id = "no3d_cad_wip"
-version = "0.8.2"
-name = "No3d CAD.wip"
+version = "1.0.14"
+name = "No3d Modeling"
 tagline = "Experimental native Blender direct-modeling orchestration"
 maintainer = "Joe Bowers <joe@welltarot.com>"
 type = "add-on"
@@ -23,7 +23,13 @@ copyright = [
 
 [build]
 paths = [
+  "assets/no3d_nodes.blend",
+  "assets/ftool_visibility.blend",
+  "assets/ftool_embed.blend",
+  "shortcut_operators.py",
   "__init__.py",
+  "attributes.py",
+  "pies.py",
   "ids.py",
   "contexts.py",
   "library.py",
@@ -33,6 +39,7 @@ paths = [
   "split_with_plane.py",
   "generic_ftool.py",
   "feature_tools.py",
+  "feature_workbench.py",
   "object_references.py",
   "promote_inputs.py",
   "README.md",

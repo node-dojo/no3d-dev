@@ -1,3 +1,11 @@
+# No3d Modeling V1
+
+Feature Tools and Attribute Authoring now share the Modeling sidebar. Power Panel slot 8 opens Modeling. The legacy package ID `no3d_cad_wip` and operator IDs remain for compatibility. Attribute authoring operators retain their prior IDs but are owned here; HUD keeps rendering/style only.
+
+In Edit Mode use New Attribute from Selection, Find Attribute, assignment, selection and collection insertion. Existing Feature Tool actions remain available in viewport and node editor. Cursor-palette redesign is the next iteration, not part of this consolidation.
+
+## Preserved Feature Tools documentation
+
 # No3d CAD.wip
 
 Live development container for No3d CAD experiments.
@@ -39,9 +47,21 @@ existing node, placement searches outward for the nearest clear location. When
 the target tree is not visible, the same search begins from the graph's center.
 The node is never connected to Group Output or another existing node.
 
-The operator's **Feature Display** property is available through Adjust Last
-Operation. Its modes are Hidden in Viewport, Bounds, Wire, Solid, and
-Unchanged; Hidden in Viewport is the default.
+New embeds use **F-Tool Embed · Transform**, promoted from the authored
+`F-Tool Embed.001` in the cave-shelves workbench. It exposes Geometry and
+Transform outputs plus the Original/Relative menu (Relative by default).
+The bundled definition has a stable identity; numeric suffixes in other files
+are not treated as interchangeable. Existing definitions and uses are untouched.
+
+The operator's **Feature Display** property in Adjust Last Operation defaults
+to **Unchanged**: no child modifier is added, and source visibility/display flags
+and modifier stacks are preserved. Parenting still preserves world transforms.
+
+**Bounding**, **Wire**, and **Hidden** remain explicit opt-in tools. They use the
+`f-tool child` modifier and its matching reconstruction embed, bundled in
+`ftool_visibility.blend`. These modes support mesh sources and require an
+existing child modifier to be last. They do not change Object/Outliner flags.
+Reloading the add-on never migrates existing objects or embed nodes.
 
 Enable **Expose Objects in Modifier** in Adjust Last Operation when duplicates
 of the owner should carry independently duplicated feature-object assignments
@@ -120,3 +140,41 @@ The canonical source is this directory inside No3d Dev. Local Blender 5.2 uses
 a source-linked installation so code edits become available without rebuilding
 or reinstalling the extension. Use **Reload No3d CAD.wip** in the `NO3D Dev`
 sidebar after ordinary Python changes.
+
+## Float attributes (local 1.0.4)
+
+In Mesh Edit Mode, select points, edges or faces, then open **Modeling → Attribute Authoring → New Float**. Selected elements start at 1.0 and others at 0.0. Set **Value → Assign Value**, or use Value/tolerance and inclusive Range to Select, Add or Deselect by numeric values. Names are generated automatically and the field is published to the object's existing attribute collection.
+
+Choose a Boolean row and **Convert to Float** to map the whole attribute's False/True values to 0.0/1.0 while preserving its name and collection connections. Undo and redo synchronize mesh and published types. Shared mesh users share edits. Numeric HUD labels use the existing HUD style. Float-to-Boolean conversion is not included.
+
+## Attribute table across modes (local 1.0.6)
+
+The Modeling attribute table remains available whenever a mesh is active. In Object Mode, choose an attribute row, set **Apply to** to **Selected elements** (the visible mesh elements retained from the last Edit Mode selection) or explicitly **All elements**, then assign a Boolean or Float value. All includes hidden elements. The table shows the value or Mixed and the affected element count. An empty selected scope is rejected; it never silently becomes All.
+
+Object Mode also supports rename, delete, Boolean-to-Float conversion, and collection publication. Creation from selected geometry and Select/Add/Deselect by value remain Edit Mode operations; their controls stay visible but disabled elsewhere. Sculpt/Paint modes allow browsing and choosing the active attribute, with writes disabled. No operation switches modes behind the user's back. Shared mesh users share attribute edits.
+
+## Add Named Attribute (local 1.0.12)
+
+Select a row in **Modeling → Attribute Authoring**, then choose **Add Named Attribute**. It inserts one native reader with that attribute's name and matching data type into the open Geometry Nodes group. It does not create, assign, rename, or publish mesh attributes, and it leaves existing node connections intact. The reader becomes selected and active.
+
+From the viewport, the destination must be the single visible Geometry Nodes editor on the current screen; the node appears at its visible center. An Attribute Palette invoked inside a Geometry Nodes editor uses that editor's cursor position and current nested group. Pinned groups remain the destination even when they belong to another object: the field reads the consuming geometry, as a normal Named Attribute node does. Multiple visible editors require invoking Attribute Palette in the intended editor. No editor, missing attribute, unsupported storage type, and linked/read-only destination produce native disabled reasons.
+
+Works in Object and Mesh Edit Mode without changing modes. Supports Boolean, Float, Integer, Vector, Color, Quaternion and Matrix fields; 8-bit integers, UV/2D vectors and byte colors map to their native reader types. String, 2D integer and 4D-vector storage are not supported. Object/Edit Mode use native undo and redo; the Edit Mode compatibility path requests a global snapshot through a transient, immediately removed datablock, leaving source meshes and attributes unchanged. No shortcut is installed.
+
+## Separate Modeling pies (local 1.0.14)
+
+**Feature Tools Pie** opens with the existing viewport **Command+Shift+F** shortcut. Its four actions are New F-Tool, Embed Selected as F-Tools, Split with Plane, and Mesh Line as F-Tool. The old direct Embed action is retained inside the pie and remains separately callable. The existing Node Editor Shift+F search is unchanged.
+
+**Attribute Authoring Pie** opens with **Command+Shift+A**. In Mesh Edit Mode it provides New Point/Edge/Face Mask, New Point/Edge/Face Float, Assign True/Value, Select True/Matching, Find Attribute, and Attribute Palette. Creation follows the current selection domain; ambiguous mixed modes disable creation, and assignment/selection require a matching active attribute domain. In Object Mode it provides Find Attribute, Assign True/False or Value, Attribute Palette, and Rename. Native operations own any necessary value dialog; creation never asks for a name.
+
+Both menus have launch buttons in their Modeling section headers and are searchable by their pie names through F3. Joe confirmed Command+Shift+A to match the verified Feature Tool modifier convention. Both shortcuts are scoped to the 3D View; OS/keyboard mappings are unchanged. Add Named Attribute remains its own list button.
+
+The Feature Tools pie is available in viewport Object Mode; the Attribute pie requires an active mesh in Object or Mesh Edit Mode. Native operator polling disables unavailable actions. Default keymaps belong to the add-on and are removed on unregister; native user edits survive reload.
+
+## Feature Tools workbench (local1.0.7)
+
+Expand **Modeling → Feature Tools** and select a reference or its consuming object. Search and expand reference rows to inspect modifiers, object setup and individual receiving uses. Native group selectors and inputs edit real Blender data. Select Reference/Owner and Reveal Node/Edit Group are explicit navigation actions. Revealing a group pins an existing Geometry Nodes editor; it never changes another editor type.
+
+**Group & Sharing → Make Local Copy** isolates shared containing graphs and the selected receiving group. Nested helpers stay shared. **Reconnect Source** returns to the group recorded before copying. A reference-modifier copy changes that reference for every use that reads it. Inputs inside shared containing graphs also remain shared until explicitly isolated. Copy/reconnect requires Object Mode and supports undo. No formal global tool-definition registry is implied.
+
+The two authoring sections collapse independently. New action native shortcut menu cycles remain an operator acceptance item.

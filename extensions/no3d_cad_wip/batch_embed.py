@@ -1,6 +1,7 @@
 """Single and batch embedding of selected View Layer objects as F-Tools."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import uuid
 
@@ -9,19 +10,21 @@ from bpy.props import BoolProperty, EnumProperty
 from bpy.types import Operator
 
 from . import ids
-from .generic_ftool import INSTANCE_KEY, ROLE_KEY, TOOL_KEY, _embed_group, _reachable_geometry_trees
+from .generic_ftool import INSTANCE_KEY, ROLE_KEY, TOOL_KEY, _reachable_geometry_trees
 from .mesh_line import _ensure_geometry_nodes_modifier
+from .library import get_ftool_group, get_ftool_embed_group, get_ftool_visibility_embed_group
 from .promote_inputs import promote_node_object_inputs, promote_root_node_object_inputs
 from .split_with_plane import _socket
 
 
 PRESENTATION_ITEMS = (
-    ("HIDDEN", "Hidden in Viewport", "Hide feature objects in the viewport"),
-    ("BOUNDS", "Bounds", "Show feature objects as bounding boxes"),
-    ("WIRE", "Wire", "Show feature objects as wireframes"),
-    ("SOLID", "Solid", "Show feature objects normally"),
-    ("UNCHANGED", "Unchanged", "Preserve current viewport presentation"),
+    ("UNCHANGED", "Unchanged", "Embed evaluated geometry without adding child visibility"),
+    ("BOUNDS", "Bounding", "Use the f-tool child Bounding visibility mode"),
+    ("WIRE", "Wire", "Use the f-tool child Wire visibility mode"),
+    ("HIDDEN", "Hidden", "Use the f-tool child Hidden mode without hiding the object"),
 )
+CHILD_GROUP = "f-tool child"
+VISIBILITY_MODES = {"BOUNDS": "Bounding", "WIRE": "Wire", "HIDDEN": "Hidden"}
 
 
 def selected_owner_and_features(context):
@@ -38,18 +41,41 @@ def selected_owner_and_features(context):
     ]
 
 
-def _set_presentation(obj, presentation):
-    if presentation == "UNCHANGED":
-        return
-    if presentation == "HIDDEN":
-        obj.hide_set(True)
-        return
-    obj.hide_set(False)
-    obj.display_type = {
-        "BOUNDS": "BOUNDS",
-        "WIRE": "WIRE",
-        "SOLID": "TEXTURED",
-    }[presentation]
+def _child_definition():
+    group = get_ftool_group(CHILD_GROUP)
+    if group is None:
+        raise ValueError("The f-tool child node group is unavailable")
+    visibility = next((s for s in group.interface.items_tree
+                       if s.item_type == "SOCKET" and s.in_out == "INPUT"
+                       and s.name == "Visibility" and s.socket_type == "NodeSocketMenu"), None)
+    if visibility is None:
+        raise ValueError("f-tool child needs a Visibility menu input")
+    return group, visibility
+
+
+def _set_presentation(obj, presentation, definition=None):
+    """Configure the authored geometry representation without changing object flags."""
+    if presentation not in VISIBILITY_MODES:
+        raise ValueError("Choose Bounding, Wire, or Hidden for F-Tool visibility")
+    group, visibility = definition or _child_definition()
+    modifier = next((m for m in obj.modifiers
+                     if m.type == "NODES" and m.node_group == group), None)
+    created = modifier is None
+    if created:
+        modifier = obj.modifiers.new(CHILD_GROUP, "NODES")
+        modifier.node_group = group
+    try:
+        inputs = getattr(getattr(modifier, "properties", None), "inputs", None)
+        value = getattr(inputs, visibility.identifier, None) if inputs is not None else None
+        if value is None:
+            raise ValueError("F-Tool visibility requires Blender 5.2 modifier menu inputs")
+        value.value = VISIBILITY_MODES[presentation]
+    except (TypeError, ValueError, AttributeError) as exc:
+        if created:
+            obj.modifiers.remove(modifier)
+        raise ValueError(f"Could not set f-tool child visibility: {exc}") from exc
+    obj.update_tag()
+    return modifier
 
 
 def _parent_preserve_world(owner, obj):
@@ -70,8 +96,10 @@ def _is_already_embedded(tree, obj):
     return False
 
 
-def _bind_embed_node(node, obj, instance_id):
-    node.node_tree = _embed_group(ids.GENERIC_EMBED_GROUP)
+def _bind_embed_node(node, obj, instance_id, definition=None):
+    node.node_tree = definition or get_ftool_embed_group()
+    if node.node_tree is None:
+        raise RuntimeError("The F-Tool Embed node group is unavailable")
     node[TOOL_KEY] = "no3d.embed-existing"
     node[INSTANCE_KEY] = instance_id
     node[ROLE_KEY] = "embed"
@@ -154,11 +182,10 @@ def _place_without_overlap(context, tree, node):
     return tuple(node.location)
 
 
-def _create_single(context, tree, owner, obj):
+def _create_single(context, tree, owner, obj, definition=None):
     instance_id = str(uuid.uuid4())
     node = tree.nodes.new("GeometryNodeGroup")
-    node.label = "F-Tool"
-    _bind_embed_node(node, obj, instance_id)
+    _bind_embed_node(node, obj, instance_id, definition)
     _place_without_overlap(context, tree, node)
     obj[TOOL_KEY] = "no3d.embed-existing"
     obj[INSTANCE_KEY] = instance_id
@@ -167,7 +194,7 @@ def _create_single(context, tree, owner, obj):
     return node
 
 
-def _create_batch(context, tree, owner, objects):
+def _create_batch(context, tree, owner, objects, definition=None):
     batch_id = str(uuid.uuid4())
     group = bpy.data.node_groups.new(f"{owner.name} · F-Tool Set", "GeometryNodeTree")
     group[TOOL_KEY] = "no3d.embed-existing-batch"
@@ -190,7 +217,7 @@ def _create_batch(context, tree, owner, objects):
         instance_ids.append(instance_id)
         embed = group.nodes.new("GeometryNodeGroup")
         embed.location = (-180.0, -index * 130.0)
-        geometry = _bind_embed_node(embed, obj, instance_id)
+        geometry = _bind_embed_node(embed, obj, instance_id, definition)
         group.links.new(group_input.outputs[index], embed.inputs["Object"])
         group.links.new(geometry, join.inputs["Geometry"])
         obj[TOOL_KEY] = "no3d.embed-existing"
@@ -201,7 +228,6 @@ def _create_batch(context, tree, owner, objects):
 
     outer = tree.nodes.new("GeometryNodeGroup")
     outer.node_tree = group
-    outer.label = "F-Tool Set"
     outer[TOOL_KEY] = "no3d.embed-existing-batch"
     outer[INSTANCE_KEY] = batch_id
     outer[ROLE_KEY] = "batch-embed"
@@ -222,6 +248,24 @@ def embed_selected(context, presentation, required_count=None):
     if not features:
         raise ValueError("Select at least one feature object plus the active target")
 
+    if presentation != "UNCHANGED" and presentation not in VISIBILITY_MODES:
+        raise ValueError("Choose Unchanged, Bounding, Wire, or Hidden for F-Tool visibility")
+    definition = None
+    if presentation == "UNCHANGED":
+        embed_definition = get_ftool_embed_group()
+    else:
+        if any(obj.type != "MESH" for obj in features):
+            raise ValueError("f-tool child currently supports mesh source objects")
+        definition = _child_definition()
+        embed_definition = get_ftool_visibility_embed_group()
+        for obj in features:
+            child = next((m for m in obj.modifiers
+                          if m.type == "NODES" and m.node_group == definition[0]), None)
+            if child is not None and child != obj.modifiers[-1]:
+                raise ValueError(f"Move f-tool child to the end of {obj.name}'s modifier stack")
+    if embed_definition is None:
+        raise ValueError("The matching F-Tool Embed node group is unavailable")
+
     modifier = _ensure_geometry_nodes_modifier(owner)
     tree = modifier.node_group
     features = [obj for obj in features if not _is_already_embedded(tree, obj)]
@@ -229,15 +273,14 @@ def embed_selected(context, presentation, required_count=None):
         raise ValueError("All selected feature objects are already embedded in this target")
 
     for obj in features:
+        if definition is not None:
+            _set_presentation(obj, presentation, definition)
         _parent_preserve_world(owner, obj)
     result = (
-        _create_single(context, tree, owner, features[0])
+        _create_single(context, tree, owner, features[0], embed_definition)
         if len(features) == 1
-        else _create_batch(context, tree, owner, features)
+        else _create_batch(context, tree, owner, features, embed_definition)
     )
-    for obj in features:
-        _set_presentation(obj, presentation)
-    owner.hide_set(False)
     owner.select_set(True)
     context.view_layer.objects.active = owner
     return owner, features, result
@@ -246,9 +289,9 @@ def embed_selected(context, presentation, required_count=None):
 class _EmbedBase:
     presentation: EnumProperty(
         name="Feature Display",
-        description="Viewport presentation applied to embedded feature objects",
+        description="Leave source presentation unchanged, or opt into f-tool child visibility",
         items=PRESENTATION_ITEMS,
-        default="HIDDEN",
+        default="UNCHANGED",
     )
     expose_objects_in_modifier: BoolProperty(
         name="Expose Objects in Modifier",
@@ -328,7 +371,7 @@ class NO3D_CAD_OT_embed_batch_ftools(_EmbedBase, Operator):
 
 
 def draw_view3d_actions(layout):
-    layout.operator(ids.EMBED_SELECTED_FTOOLS_OT, icon="CON_CHILDOF")
+    layout.operator(shortcut_operators.operator_id(ids.EMBED_SELECTED_FTOOLS_OT), icon="CON_CHILDOF")
 
 
 CLASSES = (

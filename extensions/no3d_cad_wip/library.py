@@ -8,6 +8,55 @@ import bpy
 
 
 LIB_BLEND = os.path.join(os.path.dirname(__file__), "assets", "no3d_nodes.blend")
+FTOOL_BLEND = os.path.join(os.path.dirname(__file__), "assets", "ftool_visibility.blend")
+
+
+def get_ftool_group(name):
+    """Prefer the file's authored F-Tool definition; append the bundled fallback."""
+    return _local_group((name,)) or _append_group(FTOOL_BLEND, (name,))
+
+
+EMBED_BLEND = os.path.join(os.path.dirname(__file__), "assets", "ftool_embed.blend")
+EMBED_GROUP = "F-Tool Embed · Transform"
+EMBED_DEFINITION = "transform-v1"
+
+
+def get_ftool_embed_group():
+    """Use the promoted transform embed without touching older definitions.
+
+    Numeric Blender suffixes are file-local, so do not resolve `.001` by name.
+    Only reuse definitions carrying the identity of the bundled authored asset.
+    """
+    for group in bpy.data.node_groups:
+        if (group.bl_idname == "GeometryNodeTree"
+                and group.get("no3d_embed_definition") == EMBED_DEFINITION):
+            return group
+    return _append_group(EMBED_BLEND, (EMBED_GROUP,))
+
+
+def get_ftool_visibility_embed_group():
+    """Keep older pass-through embeds intact when adding encoded child sources."""
+    def restores_positions(tree, seen=None):
+        seen = set() if seen is None else seen
+        if tree in seen:
+            return False
+        seen.add(tree)
+        for node in tree.nodes:
+            if node.bl_idname == "GeometryNodeInputNamedAttribute":
+                if node.inputs["Name"].default_value == "og.pos":
+                    return True
+            if node.type == "GROUP" and node.node_tree and restores_positions(node.node_tree, seen):
+                return True
+        return False
+
+    for name in ("F-Tool Embed", "F-Tool Embed · Child Visibility"):
+        group = _local_group((name,))
+        if group is not None and restores_positions(group):
+            return group
+    group = _append_group(FTOOL_BLEND, ("F-Tool Embed",))
+    if group is not None and group.name != "F-Tool Embed":
+        group.name = "F-Tool Embed · Child Visibility"
+    return group
 
 
 def _local_group(names):
@@ -26,7 +75,7 @@ def _append_group(blend_path, names):
         if selected is None:
             return None
         destination.node_groups = [selected]
-    return _local_group((selected,))
+    return destination.node_groups[0]
 
 
 def registered_asset_blend(library_name, relative_path):
