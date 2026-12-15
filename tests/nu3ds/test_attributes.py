@@ -2,7 +2,12 @@ import sys,bpy,bmesh
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'extensions'))
 import no3d_nu3ds as addon
-addon.register()
+# HUD 0.6.0 owns its own legacy mesh operators. Registering two versions
+# of the same operators displaces their RNA classes on teardown. Exercise
+# standalone Modeling on those checkouts and integrated HUD on newer ones.
+separate_hud = not hasattr(addon.attributes, 'NU3DS_OT_attribute_new')
+if separate_hud:
+    addon.register()
 import no3d_cad_wip as modeling
 modeling.register()
 from no3d_cad_wip import attributes as a
@@ -50,4 +55,5 @@ copy=obj.copy();copy.data=m;bpy.context.collection.objects.link(copy);assert cop
 bpy.ops.wm.save_as_mainfile(filepath='/tmp/nu3ds-attributes-test.blend')
 print('ATTRIBUTES_V0_OK')
 modeling.unregister()
-addon.unregister()
+if separate_hud:
+    addon.unregister()

@@ -1,0 +1,1 @@
+- 2026-12-14 — Modeling 1.0.15 adds explicit Boolean creation and reversible Boolean/Float type controls. See task-attribute-types-report.md.

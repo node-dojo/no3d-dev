@@ -15,7 +15,7 @@ from . import attributes, batch_embed, contexts, feature_tools, feature_workbenc
 bl_info = {
     "name": "No3d Modeling",
     "author": "Joe Bowers",
-    "version": (1, 0, 14),
+    "version": (1, 0, 15),
     "blender": (5, 2, 0),
     "location": "View3D > Sidebar > NO3D Dev",
     "description": "Live development container for native No3d CAD workflows",

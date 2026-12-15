@@ -167,14 +167,19 @@ class NU3DS_OT_attribute_new(MeshAction,bpy.types.Operator):
     float_value:FloatProperty(name='Initial Value',default=1.0,precision=4)
     def run(self,c):
         d=domain(c);mesh=c.object.data;bm=bmesh.from_edit_mesh(mesh);seq=sequence(bm,d)
-        chosen=[e for e in seq if e.select and not e.hide]
-        if not chosen:raise ValueError('Select at least one element')
+        # A Boolean with no selected elements is a usable all-False mask.
+        if self.data_type == 'FLOAT' and not any(e.select and not e.hide for e in seq):
+            raise ValueError('Select at least one element')
         if mesh.library:raise ValueError('Linked mesh data is read-only')
         name=next_name(mesh,d);layer=layers(seq,self.data_type).new(name)
         for e in seq:e[layer]=(self.float_value if self.data_type=='FLOAT' else True) if e.select and not e.hide else 0
         finish(c);mesh.attributes.active=mesh.attributes[name];publish(c.object,name)
         # Request display through a public operator; HUD remains optional.
-        try:bpy.ops.view3d.nu3ds_attribute_labels(enable=True)
+        try:
+            labels = bpy.ops.view3d.nu3ds_attribute_labels
+            # Earlier HUD releases only support toggling. Do not switch labels off.
+            if 'enable' in labels.get_rna_type().properties:
+                labels(enable=True)
         except (AttributeError,RuntimeError,KeyError):pass
         self.report({'INFO'},name+' assigned and published')
 
@@ -456,7 +461,7 @@ class NO3D_MODELING_UL_attributes(bpy.types.UIList):
             op.attribute_name=name
         row=split.row(align=True)
         row.label(text={'POINT':'Point','EDGE':'Edge','FACE':'Face','CORNER':'Corner'}.get(d,d))
-        row.label(text=t.title())
+        row.label(text='Bool' if t == 'BOOLEAN' else t.title())
         row.label(text=_table_summaries.get(data.as_pointer(),{}).get(name,'—'))
     def filter_items(self,c,data,propname):
         items=getattr(data,propname)
@@ -485,39 +490,132 @@ class NO3D_MODELING_OT_delete(MeshAction,bpy.types.Operator):
         layers(seq,t).remove(layer);finish(c)
         self.report({'INFO'},'Attribute deleted; published outputs retained for existing connections')
 
-class NO3D_MODELING_OT_convert_float(MeshAction,bpy.types.Operator):
-    bl_idname='mesh.no3d_modeling_attribute_to_float';bl_label='Convert Attribute to Float'
-    bl_description='Convert the whole Boolean attribute: False to 0.0, True to 1.0; preserve collection connections'
+def unused_layer_name(mesh, base):
+    # BMesh only uniquifies within a domain. Avoid collisions across the mesh.
+    name = base
+    suffix = 0
+    while name in mesh.attributes:
+        suffix += 1
+        name = f'{base}.{suffix:03d}'
+    return name
+
+
+def name_replacement(mesh, name, temporary, target):
+    # Blender can refuse a new type for a built-in name (e.g. sharp_edge)
+    # without raising a Python exception. Keep the original until it accepts.
+    original = mesh.attributes[name]
+    replacement = mesh.attributes[temporary]
+    backup = unused_layer_name(mesh, '_no3d_original')
+    try:
+        original.name = backup
+        if original.name != backup:
+            raise ValueError(f'Blender cannot rename {name} for conversion')
+        replacement.name = name
+        if replacement.name != name:
+            raise ValueError(f'Blender does not support {target.title()} for {name}. Original values retained')
+    except Exception:
+        if original.name != name:
+            original.name = name
+        raise
+    return backup
+
+
+class ConvertAttribute(MeshAction):
+    """Convert every value, independently of the assignment scope or selection."""
+
     @classmethod
-    def poll(cls,c):
-        if not writable(c):return False
-        a=c.object.data.attributes.active
-        return a is not None and a.data_type=='BOOLEAN' and a.domain in PREFIX
-    def run(self,c):
-        a=current(c);name,d,t=a.name,a.domain,a.data_type
-        if t!='BOOLEAN':raise ValueError('Choose a Boolean attribute to convert')
-        mesh=c.object.data
-        group=mesh.nu3ds_attribute_group
-        if mesh.library or (group and group.library):raise ValueError('Linked data is read-only')
-        if c.mode=='OBJECT':
-            values=[float(v.value) for v in a.data]
-            temporary=mesh.attributes.new('_no3d_float_conversion','FLOAT',d)
-            temporary.data.foreach_set('value',values)
-            mesh.attributes.remove(mesh.attributes[name]);temporary.name=name
-            mesh.attributes.active=temporary;publish(c.object,name);finish(c)
-            self.report({'INFO'},name+': False → 0.0, True → 1.0 (whole attribute)');return
-        seq=sequence(bmesh.from_edit_mesh(mesh),d);layer=seq.layers.bool.get(name)
-        if layer is None:raise ValueError('Attribute unavailable')
-        values=[bool(e[layer]) for e in seq]
-        # Allocate before removing source, so allocation failure leaves it intact.
-        temporary=seq.layers.float.new('_no3d_float_conversion')
-        temp_name=temporary.name
-        for e,value in zip(seq,values):e[temporary]=float(value)
-        seq.layers.bool.remove(layer);finish(c)
-        mesh.attributes[temp_name].name=name
-        mesh.attributes.active=mesh.attributes[name]
-        publish(c.object,name);finish(c)
-        self.report({'INFO'},name+': False → 0.0, True → 1.0 (whole attribute)')
+    def poll(cls, c):
+        if not writable(c):
+            return False
+        try:
+            current(c)
+        except ValueError:
+            return False
+        return True
+
+    def run(self, c):
+        attribute = current(c)
+        name, d, source = attribute.name, attribute.domain, attribute.data_type
+        target = self.target_type
+        if target == source:
+            return
+        mesh = c.object.data
+        group = mesh.nu3ds_attribute_group
+        if mesh.library or (group and group.library):
+            raise ValueError('Linked data is read-only')
+
+        # Match Blender's native Float -> Boolean conversion, including negatives.
+        def convert(value):
+            return value > 0.0 if target == 'BOOLEAN' else float(value)
+
+        # Populate the replacement before removing the original. Layer changes
+        # can invalidate RNA references, so resolve the new attribute by name.
+        temp_name = unused_layer_name(mesh, '_no3d_conversion')
+        if c.mode == 'OBJECT':
+            values = [convert(v.value) for v in attribute.data]
+            temporary = mesh.attributes.new(temp_name, target, d)
+            temp_name = temporary.name
+            try:
+                if values:
+                    temporary.data.foreach_set('value', values)
+                backup = name_replacement(mesh, name, temp_name, target)
+            except Exception:
+                mesh.attributes.remove(temporary)
+                mesh.attributes.active = mesh.attributes[name]
+                raise
+            mesh.attributes.remove(mesh.attributes[backup])
+        else:
+            seq = sequence(bmesh.from_edit_mesh(mesh), d)
+            source_layers = layers(seq, source)
+            layer = source_layers.get(name)
+            if layer is None:
+                raise ValueError('Attribute unavailable')
+            values = [convert(e[layer]) for e in seq]
+            destination = layers(seq, target)
+            temporary = destination.new(temp_name)
+            temp_name = temporary.name
+            try:
+                for element, value in zip(seq, values):
+                    element[temporary] = value
+                name_replacement(mesh, name, temp_name, target)
+            except Exception:
+                destination.remove(temporary)
+                finish(c)
+                mesh.attributes.active = mesh.attributes[name]
+                raise
+            source_layers.remove(layer)
+            finish(c)
+
+        mesh.attributes.active = mesh.attributes[name]
+        publish(c.object, name)
+        finish(c)
+        self.report({'INFO'}, f'{name} converted to {target.title()} (whole attribute)')
+
+
+class NO3D_MODELING_OT_convert_float(ConvertAttribute, bpy.types.Operator):
+    bl_idname = 'mesh.no3d_modeling_attribute_to_float'
+    bl_label = 'Convert Attribute to Float'
+    bl_description = 'Convert the whole attribute, including hidden elements. False becomes 0 and True becomes 1'
+    target_type = 'FLOAT'
+
+
+class NO3D_MODELING_OT_convert_boolean(ConvertAttribute, bpy.types.Operator):
+    bl_idname = 'mesh.no3d_modeling_attribute_to_boolean'
+    bl_label = 'Convert Attribute to Boolean'
+    bl_description = 'Convert the whole attribute, including hidden elements. Positive values become True, zero and negative values become False'
+    target_type = 'BOOLEAN'
+
+
+def draw_attribute_type(layout, c, data_type):
+    # Use the real active type on every draw, including after undo or row changes.
+    row = layout.row(align=True)
+    row.label(text='Type')
+    for operator in (NO3D_MODELING_OT_convert_boolean, NO3D_MODELING_OT_convert_float):
+        target = operator.target_type
+        row.operator(action_id(c, operator.bl_idname), text=target.title(), depress=data_type == target)
+    mapping = '> 0 → True, else False' if data_type == 'FLOAT' else 'False → 0, True → 1'
+    layout.label(text='All values · ' + mapping)
+
 
 def action_id(c,identifier):
     # Blender infers shortcut keymaps from the namespace. Keep Mesh bindings in
@@ -533,19 +631,20 @@ def draw_controls(layout,c):
     summaries,counts=table_snapshot(c)
     header=layout.split(factor=.43);header.label(text='Attribute')
     row=header.row(align=True)
-    for title in ('Domain','Type','Scope' if c.mode=='OBJECT' else 'Selection'):row.label(text=title)
+    for title in ('Domain','Type','Scope' if c.mode=='OBJECT' else 'Value'):row.label(text=title)
     layout.template_list('NO3D_MODELING_UL_attributes','',mesh,'attributes',mesh.attributes,'active_index',rows=6)
     layout.operator(action_id(c,'mesh.no3d_modeling_add_named_attribute'),text='Add Named Attribute',icon='NODE')
     row=layout.row(align=True)
     row.operator('mesh.nu3ds_attribute_new',text='New Boolean',icon='ADD').data_type='BOOLEAN'
     row.operator('mesh.nu3ds_attribute_new',text='New Float',icon='ADD').data_type='FLOAT'
-    row.operator(action_id(c,'mesh.nu3ds_attribute_find'),text='Find',icon='VIEWZOOM')
+    row.operator(action_id(c,'mesh.nu3ds_attribute_find'),text='',icon='VIEWZOOM')
     if not editable(c):layout.label(text='Create / select mesh elements in Edit Mode',icon='INFO')
     if mesh.users>1:layout.label(text=f'Shared mesh: {mesh.users} users',icon='LINKED')
     try:a=current(c)
     except ValueError:
         layout.label(text='Editing supports Boolean and Float point, edge and face attributes',icon='INFO');return
     name,d,t=a.name,a.domain,a.data_type
+    draw_attribute_type(layout, c, t)
     count=counts[d]
     layout.label(text=f'{count} '+('elements in scope' if c.mode=='OBJECT' else 'selected')+' · '+summaries.get(name,'—'))
     try:matched=c.mode=='OBJECT' or domain(c)==d
@@ -562,7 +661,6 @@ def draw_controls(layout,c):
             row=box.row(align=True)
             for mode,label in [('REPLACE','Select'),('ADD','Add'),('SUBTRACT','Deselect')]:
                 op=row.operator('mesh.nu3ds_attribute_select',text=label+' '+str(value));op.value=value;op.mode=mode
-        layout.operator(action_id(c,'mesh.no3d_modeling_attribute_to_float'),text='Convert to Float · False 0 / True 1')
     else:
         draft=c.window_manager.no3d_attribute_inputs
         row=box.row(align=True);row.prop(draft,'value')
@@ -586,13 +684,13 @@ def draw_controls(layout,c):
     layout.operator('view3d.nu3ds_attribute_labels',text='Toggle Active Attribute Labels')
 
 
-CLASSES=(NO3D_MODELING_AttributeInputs,NO3D_MODELING_OT_convert_float,NO3D_MODELING_UL_attributes,NO3D_MODELING_OT_publish,NO3D_MODELING_OT_delete,NU3DS_OT_attribute_new,NU3DS_OT_attribute_assign,NU3DS_OT_attribute_select,NU3DS_OT_attribute_rename,NU3DS_OT_attribute_find,NU3DS_OT_attribute_palette,NU3DS_OT_attribute_collection,NO3D_MODELING_OT_add_named_attribute)
+CLASSES=(NO3D_MODELING_AttributeInputs,NO3D_MODELING_OT_convert_float,NO3D_MODELING_OT_convert_boolean,NO3D_MODELING_UL_attributes,NO3D_MODELING_OT_publish,NO3D_MODELING_OT_delete,NU3DS_OT_attribute_new,NU3DS_OT_attribute_assign,NU3DS_OT_attribute_select,NU3DS_OT_attribute_rename,NU3DS_OT_attribute_find,NU3DS_OT_attribute_palette,NU3DS_OT_attribute_collection,NO3D_MODELING_OT_add_named_attribute)
 
 # Sibling aliases, not subclasses of registered operators: preserve both RNA
 # class pointers and all original properties for existing callers/keymaps.
 OBJECT_ACTIONS={}
 OBJECT_CLASSES=[]
-for source in (NU3DS_OT_attribute_assign,NU3DS_OT_attribute_rename,NO3D_MODELING_OT_delete,NO3D_MODELING_OT_convert_float,NO3D_MODELING_OT_publish,NU3DS_OT_attribute_collection,NU3DS_OT_attribute_find,NU3DS_OT_attribute_palette,NO3D_MODELING_OT_add_named_attribute):
+for source in (NU3DS_OT_attribute_assign,NU3DS_OT_attribute_rename,NO3D_MODELING_OT_delete,NO3D_MODELING_OT_convert_float,NO3D_MODELING_OT_convert_boolean,NO3D_MODELING_OT_publish,NU3DS_OT_attribute_collection,NU3DS_OT_attribute_find,NU3DS_OT_attribute_palette,NO3D_MODELING_OT_add_named_attribute):
     operator_id='object.'+source.bl_idname.split('.',1)[1].replace('nu3ds_','no3d_modeling_',1)
     namespace={key:value for key,value in source.__dict__.items() if key not in {'__dict__','__weakref__','bl_rna'}}
     namespace['bl_idname']=operator_id

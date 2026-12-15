@@ -145,13 +145,13 @@ sidebar after ordinary Python changes.
 
 In Mesh Edit Mode, select points, edges or faces, then open **Modeling → Attribute Authoring → New Float**. Selected elements start at 1.0 and others at 0.0. Set **Value → Assign Value**, or use Value/tolerance and inclusive Range to Select, Add or Deselect by numeric values. Names are generated automatically and the field is published to the object's existing attribute collection.
 
-Choose a Boolean row and **Convert to Float** to map the whole attribute's False/True values to 0.0/1.0 while preserving its name and collection connections. Undo and redo synchronize mesh and published types. Shared mesh users share edits. Numeric HUD labels use the existing HUD style. Float-to-Boolean conversion is not included.
+In the sidebar or Attribute Palette, select a Boolean or Float point, edge or face attribute and choose **Type → Boolean** or **Float**. Type changes apply to the whole attribute, including hidden elements, regardless of the assignment scope. False and True become 0 and 1. Positive numbers become True, while zero and negative numbers become False. Use Undo to recover the original numbers after converting to Boolean. The name, domain and managed collection connections stay intact. Shared mesh users share edits. Numeric HUD labels use the existing HUD style.
 
 ## Attribute table across modes (local 1.0.6)
 
 The Modeling attribute table remains available whenever a mesh is active. In Object Mode, choose an attribute row, set **Apply to** to **Selected elements** (the visible mesh elements retained from the last Edit Mode selection) or explicitly **All elements**, then assign a Boolean or Float value. All includes hidden elements. The table shows the value or Mixed and the affected element count. An empty selected scope is rejected; it never silently becomes All.
 
-Object Mode also supports rename, delete, Boolean-to-Float conversion, and collection publication. Creation from selected geometry and Select/Add/Deselect by value remain Edit Mode operations; their controls stay visible but disabled elsewhere. Sculpt/Paint modes allow browsing and choosing the active attribute, with writes disabled. No operation switches modes behind the user's back. Shared mesh users share attribute edits.
+Object Mode also supports rename, delete, type changes, and collection publication. Creation from selected geometry and Select/Add/Deselect by value remain Edit Mode operations; their controls stay visible but disabled elsewhere. Sculpt/Paint modes allow browsing and choosing the active attribute, with writes disabled. No operation switches modes behind the user's back. Shared mesh users share attribute edits.
 
 ## Add Named Attribute (local 1.0.12)
 
@@ -165,7 +165,7 @@ Works in Object and Mesh Edit Mode without changing modes. Supports Boolean, Flo
 
 **Feature Tools Pie** opens with the existing viewport **Command+Shift+F** shortcut. Its four actions are New F-Tool, Embed Selected as F-Tools, Split with Plane, and Mesh Line as F-Tool. The old direct Embed action is retained inside the pie and remains separately callable. The existing Node Editor Shift+F search is unchanged.
 
-**Attribute Authoring Pie** opens with **Command+Shift+A**. In Mesh Edit Mode it provides New Point/Edge/Face Mask, New Point/Edge/Face Float, Assign True/Value, Select True/Matching, Find Attribute, and Attribute Palette. Creation follows the current selection domain; ambiguous mixed modes disable creation, and assignment/selection require a matching active attribute domain. In Object Mode it provides Find Attribute, Assign True/False or Value, Attribute Palette, and Rename. Native operations own any necessary value dialog; creation never asks for a name.
+**Attribute Authoring Pie** opens with **Command+Shift+A**. In Mesh Edit Mode it provides New Point/Edge/Face Mask, New Point/Edge/Face Float, New Point/Edge/Face Boolean, Assign True/Value, Select True/Matching, Find Attribute, and Attribute Palette. New Boolean uses the same selection-based action as the sidebar and the existing Mask gesture. Selected visible elements start True and the rest start False. With nothing selected, Boolean starts entirely False. Creation follows the current selection domain; ambiguous mixed modes disable creation, and assignment/selection require a matching active attribute domain. In Object Mode it provides Find Attribute, Assign True/False or Value, Attribute Palette, and Rename. Native operations own any necessary value dialog; creation never asks for a name.
 
 Both menus have launch buttons in their Modeling section headers and are searchable by their pie names through F3. Joe confirmed Command+Shift+A to match the verified Feature Tool modifier convention. Both shortcuts are scoped to the 3D View; OS/keyboard mappings are unchanged. Add Named Attribute remains its own list button.
 

@@ -69,6 +69,10 @@ def attribute_actions(context):
         Action('mesh.nu3ds_attribute_select',
                'Select Matching…' if active and active.data_type == 'FLOAT' else 'Select True',
                'RESTRICT_SELECT_OFF', enabled=compatible),
+        # Keep the original west Mask gesture and expose the panel's Boolean
+        # action by name in the previously unused southwest slot.
+        Action('mesh.nu3ds_attribute_new', 'New ' + domain_name + ' Boolean', 'ADD',
+               {'data_type': 'BOOLEAN'}, can_create),
     )
 
 

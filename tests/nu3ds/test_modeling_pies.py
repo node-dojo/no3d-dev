@@ -76,9 +76,11 @@ with bpy.context.temp_override(area=viewport, region=region):
         bpy.ops.mesh.select_all(action='SELECT')
         assert bpy.ops.view3d.no3d_attribute_pie.poll()
         actions = pies.attribute_actions(bpy.context)
-        assert len(actions) == 6
+        assert len(actions) == 7
         assert actions[0].text == 'New ' + label + ' Mask'
         assert actions[4].text == 'New ' + label + ' Float'
+        assert actions[6].text == 'New ' + label + ' Boolean'
+        assert actions[6].properties == {'data_type': 'BOOLEAN'}
         assert invoke_action(actions[0]) == {'FINISHED'}
         assert mesh.attributes.active.domain == domain and mesh.attributes.active.data_type == 'BOOLEAN'
         actions = pies.attribute_actions(bpy.context)
@@ -91,9 +93,22 @@ with bpy.context.temp_override(area=viewport, region=region):
         assert actions[1].text == 'Assign Value…' and actions[5].text == 'Select Matching…'
         assert invoke_action(actions[1], float_value=.375) == {'FINISHED'}
         assert invoke_action(actions[5], float_value=.375) == {'FINISHED'}
+        # The new explicit Boolean action must override the preceding Float.
+        bpy.ops.mesh.select_all(action='DESELECT')
+        assert invoke_action(actions[6]) == {'FINISHED'}
+        assert mesh.attributes.active.domain == domain and mesh.attributes.active.data_type == 'BOOLEAN'
+        name = mesh.attributes.active.name
+        seq = addon.attributes.sequence(bmesh.from_edit_mesh(mesh), domain)
+        assert not any(e[seq.layers.bool[name]] for e in seq)
+        bpy.ops.mesh.select_all(action='SELECT')
+        assert invoke_action(actions[6]) == {'FINISHED'}
+        name = mesh.attributes.active.name
+        seq = addon.attributes.sequence(bmesh.from_edit_mesh(mesh), domain)
+        assert all(e[seq.layers.bool[name]] for e in seq)
+        assert invoke_action(actions[4]) == {'FINISHED'}
         layout = Layout()
         pies.NO3D_MODELING_MT_attributes.draw(SimpleNamespace(layout=layout), bpy.context)
-        assert len(layout.records) == 6
+        assert len(layout.records) == 7
 
     # Face active attribute does not authorize assignment while editing points.
     bpy.context.tool_settings.mesh_select_mode = (True, False, False)
@@ -101,7 +116,7 @@ with bpy.context.temp_override(area=viewport, region=region):
     assert not actions[1].enabled and not actions[5].enabled
     bpy.context.tool_settings.mesh_select_mode = (True, True, False)
     actions = pies.attribute_actions(bpy.context)
-    assert not actions[0].enabled and not actions[4].enabled
+    assert not actions[0].enabled and not actions[4].enabled and not actions[6].enabled
     assert not actions[1].enabled and not actions[5].enabled
     bpy.ops.object.mode_set(mode='OBJECT')
     actions = pies.attribute_actions(bpy.context)
