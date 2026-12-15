@@ -633,7 +633,7 @@ def draw_controls(layout,c):
     row=header.row(align=True)
     for title in ('Domain','Type','Scope' if c.mode=='OBJECT' else 'Value'):row.label(text=title)
     layout.template_list('NO3D_MODELING_UL_attributes','',mesh,'attributes',mesh.attributes,'active_index',rows=6)
-    layout.operator(action_id(c,'mesh.no3d_modeling_add_named_attribute'),text='Add Named Attribute',icon='NODE')
+    layout.operator(action_id(c,'mesh.no3d_modeling_add_named_attribute'),text='Add to Node Editor',icon='NODE')
     row=layout.row(align=True)
     row.operator('mesh.nu3ds_attribute_new',text='New Boolean',icon='ADD').data_type='BOOLEAN'
     row.operator('mesh.nu3ds_attribute_new',text='New Float',icon='ADD').data_type='FLOAT'

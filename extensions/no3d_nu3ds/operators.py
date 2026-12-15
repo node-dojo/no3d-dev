@@ -217,7 +217,9 @@ class TemporaryInteraction:
     def cancel(self,c):self.finish(c)
 
 class NU3DS_OT_peek(TemporaryInteraction,bpy.types.Operator):
-    bl_idname='wm.nu3ds_peek';bl_label='Peek Dimensions';bl_description='Hold a bound key for dimensions; a button invocation shows a brief cursor readout'
+    bl_idname='wm.nu3ds_peek';bl_label='Peek Dimensions';bl_description='Object Mode: hold a bound key for object dimensions; Edit Mode keeps native selection tools'
+    @classmethod
+    def poll(cls,c):return bool(c.area and c.area.type=='VIEW_3D' and c.mode=='OBJECT')
     state_id:StringProperty(name='Temporary state ID',options={'SKIP_SAVE'})
     hide:BoolProperty(default=False,options={'SKIP_SAVE','HIDDEN'})  # Legacy bindings remain supported.
 

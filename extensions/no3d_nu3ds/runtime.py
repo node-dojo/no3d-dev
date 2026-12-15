@@ -71,11 +71,14 @@ def printer_display_name(prefs):
 
 def draw_elements(item,stage):
     c,s,settings,data,peek=item
+    from . import attention
+    mode=attention.context(c.window) if settings.smart_context else None
     order=['print_bed','object_dimensions'] if settings.overlay_order=='BED_FIRST' else ['object_dimensions','print_bed']
     order += [key for key in elements if key not in order]
     for key in order:
         element=elements.get(key)
         if not element or (element.contexts and c.mode not in element.contexts) or not getattr(settings,key,False):continue
+        if mode and not attention.visible(key,mode,settings.attribute_pin,settings.dimension_pin,bool(peek and not peek.get('automatic'))):continue
         needs_bounds='bounds' in element.dependencies and not (key=='print_bed' and settings.bed_at_origin)
         if data is None and needs_bounds:continue
         if key in {'object_dimensions','dimension_tooltip'} and data is not None and data.get('during_edit_active') is False:continue
@@ -86,13 +89,15 @@ def draw_elements(item,stage):
 
 
 @persistent
-def invalidate(*args):
+def invalidate(scene=None, depsgraph=None):
     global revision
     revision+=1
+    measure.invalidate_bounds(depsgraph)
 
 @persistent
 def reset(*args):
     global epoch
+    measure.invalidate_bounds()
     epoch+=1;peeks.clear();interactions.clear();suppressed.clear();cache.clear();edge_choices.clear();activity.clear();commands.clear()
     for wm in bpy.data.window_managers:
         if hasattr(wm,'nu3ds'):wm.nu3ds.sessions.clear()
@@ -226,6 +231,13 @@ def draw_world():
     try:
         item=frame()
         if not item:return
+        from . import occlusion
+        c,session,cfg,data,peek=item
+        if c.mode=='EDIT_MESH' and cfg.object_dimensions and data is not None and (data.get('during_edit_active') is not False or peek):
+            # Sample editable coordinates in the same draw as viewport depth.
+            # The activity timer's older edges can fall behind the moving surface.
+            edges=measure.edit_edges(c,cfg,bool(activity.editing_operators(c.window)))
+            occlusion.capture(c,cfg,edges,revision)
         gpu.state.blend_set('ALPHA');draw_elements(item,'world')
     except Exception:record_error('world')
     finally:
@@ -250,14 +262,38 @@ def bed_world(c,s,cfg,data,peek):
 
 def dimensions(c, s, cfg, data, peek):
     if c.mode=='EDIT_MESH':
-        edges=data.get('edit_edges')
+        from . import occlusion
+        # POST_VIEW stores both coordinates and depth; consume that exact pair.
+        # Preserve the explicit native-edge override that suppresses custom labels.
+        if data.get('edit_edges') == []:return
+        captured=occlusion.frames.get(occlusion.key(c),{})
+        edges=captured.get('edges')
         if edges is None:edges=measure.edit_edges(c,cfg,bool(activity.editing_operators(c.window)))
         rv=c.region_data or c.space_data.region_3d
+        occupied=[];ui=c.preferences.system.ui_scale
         for a,b,length in edges:
+            segment=occlusion.visible_segment(c,a,b)
+            if segment is None:continue
+            a,b=segment
             point=layout.clipped_edge_midpoint(rv.perspective_matrix@a.to_4d(),rv.perspective_matrix@b.to_4d(),c.region.width,c.region.height)
             if point is None:continue
             label=measure.format_length(length,c.scene,cfg);tw,th=text_metrics(c,cfg,label)
-            text(c,cfg,label,point-Vector((tw*.5,th*.5)),cfg.text_color)
+            pa,pb=project(c,a),project(c,b)
+            if pa is None or pb is None or (pb-pa).length<tw+12*ui:continue
+            direction=(pb-pa).normalized();normal=Vector((-direction.y,direction.x))
+            if normal.y<0:normal=-normal
+            # Keep native visible-segment midpoint; use edge direction for upright placement.
+            pos,angle,bounds=layout.label_placement(point-direction*tw,point+direction*tw,normal,tw,th,4*ui,True)
+            if not layout.fits(bounds,c.region.width,c.region.height,cfg.clip_margin*ui):continue
+            if any(layout.overlaps(bounds,b,3*ui) for b in occupied):continue
+            occupied.append(bounds)
+            # Contrast without an opaque box obscuring the modeling surface.
+            fid=font(cfg)
+            blf.enable(fid,blf.SHADOW)
+            blf.shadow(fid,3,0.0,0.0,0.0,0.85)
+            blf.shadow_offset(fid,1,-1)
+            try:text(c,cfg,label,pos,cfg.text_color,angle)
+            finally:blf.disable(fid,blf.SHADOW)
         return
     ui = c.preferences.system.ui_scale
     points = [project(c, p) for p in data['points']]
@@ -308,7 +344,7 @@ def tooltip(c,s,cfg,data,peek):
     values=measure.dimension_values(data,c.scene,cfg)
     rows.extend(('XYZ'[a],values[a]) for a in data.get('tooltip_axes',(0,1,2)))
     if cfg.show_scale and data['scale'] is not None and not peek.get('automatic'):rows.append(('Scale',' / '.join(f'{v:.3f}' for v in data['scale'])))
-    if data['warning']:rows.append((data['warning'],''))
+    if data['warning'] and data['warning']!='Editable base mesh':rows.append((data['warning'],''))
     height=(cfg.text_size+cfg.tooltip_spacing)*ui
     col=max(text_metrics(c,cfg,a)[0] for a,b in rows if b)+cfg.column_gap*ui
     width=max(text_metrics(c,cfg,a)[0] if not b else col+text_metrics(c,cfg,b)[0] for a,b in rows)
@@ -391,6 +427,10 @@ def draw_screen():
 
 
 def housekeeping():
+    from . import attention
+    expired=[k for k,v in attention.focus.items() if time.monotonic()>=v]
+    for k in expired:attention.focus.pop(k,None)
+    if expired:config.redraw(context=bpy.context)
     global legacy_active,print_output_printer,printer_lookup_key
     legacy_active=False
     wm=bpy.context.window_manager
@@ -418,6 +458,14 @@ def housekeeping():
     return .25
 
 
+def _measurement_handlers():
+    h = bpy.app.handlers
+    # Frame evaluation can publish geometry updates without a separate
+    # depsgraph_update_post. Undo and redo can replace IDs wholesale.
+    return ((h.depsgraph_update_post, invalidate), (h.frame_change_post, invalidate),
+            (h.undo_post, invalidate), (h.redo_post, invalidate), (h.load_pre, reset))
+
+
 def register():
     from . import attributes
     if not elements:
@@ -428,19 +476,25 @@ def register():
         register_element(Element('command_feedback',(),(),screen=command_label))
     if not handlers:
         handlers.extend([bpy.types.SpaceView3D.draw_handler_add(draw_world,(),'WINDOW','POST_VIEW'),bpy.types.SpaceView3D.draw_handler_add(draw_screen,(),'WINDOW','POST_PIXEL')])
-    if invalidate not in bpy.app.handlers.depsgraph_update_post:bpy.app.handlers.depsgraph_update_post.append(invalidate)
-    if reset not in bpy.app.handlers.load_pre:bpy.app.handlers.load_pre.append(reset)
+    for callbacks, fn in _measurement_handlers():
+        if fn not in callbacks:callbacks.append(fn)
+    measure.enable_bounds_cache(True)
     if not bpy.app.background and not bpy.app.timers.is_registered(housekeeping):bpy.app.timers.register(housekeeping,first_interval=.25)
     activity.register();commands.register()
 
 
 def unregister():
     global print_output_printer,printer_lookup_key
+    from . import attention
+    attention.focus.clear()
+    from . import occlusion
+    occlusion.clear()
     activity.unregister();commands.unregister()
     reset()
     for h in handlers:bpy.types.SpaceView3D.draw_handler_remove(h,'WINDOW')
     handlers.clear()
-    for lst,fn in [(bpy.app.handlers.depsgraph_update_post,invalidate),(bpy.app.handlers.load_pre,reset)]:
+    measure.enable_bounds_cache(False)
+    for lst,fn in _measurement_handlers():
         if fn in lst:lst.remove(fn)
     if bpy.app.timers.is_registered(housekeeping):bpy.app.timers.unregister(housekeeping)
     for path in fonts:blf.unload(path)

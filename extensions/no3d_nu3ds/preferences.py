@@ -4,7 +4,7 @@ from bpy.props import BoolProperty, EnumProperty
 from . import config
 
 SECTIONS=(('measurement','Measurements',True),('interaction','Interaction',True),
-          ('attributes','Attribute Authoring',True),('elements','Overlay Elements',False),
+          ('attributes','Attribute Display',False),('elements','Overlay Elements',False),
           ('print','Print Plate',False),('appearance','Appearance',False),
           ('states','HUD States',False),('diagnostics','Diagnostics',False))
 

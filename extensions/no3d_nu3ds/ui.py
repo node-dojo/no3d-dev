@@ -1,11 +1,11 @@
-"""Shared configuration sections in Preferences and optionally the HUD sidebar."""
+"""Shared configuration sections in Preferences and the Modeling dev sidebar."""
 import bpy
 from . import config, runtime, preferences
 
 FIELDS={
  'measurement':('target','measurement_source','units','precision','show_scale','show_name'),
- 'interaction':('dimensions_during_edits','edit_tooltip_axes','edit_edge_space','edit_result_hold'),
- 'attributes':('attribute_labels',),
+ 'interaction':('dimension_visibility','smart_context','attribute_pin','dimension_pin','dimensions_during_edits','edit_tooltip_axes','edit_edge_space','edit_result_hold'),
+ 'attributes':('attribute_labels','attribute_indices','attribute_false','attribute_limit'),
  'elements':('print_bed','object_dimensions','dimension_tooltip','command_feedback','command_shortcuts','command_show_id','command_hold','command_corner','command_text_size','overlay_order'),
  'print':('bed_at_origin','bed_name','bed_dimensions'),
  'appearance':('font_path','font_weight','text_size','tracking','text_color','axis_letters','axis_colors','theme_axis_colors','x_color','y_color','z_color','match_bed_style','wire_color','bed_ok','bed_fail','line_width','tick_size','bracket_gap','full_edges','label_padding','label_backing','edge_text','cursor_offset','tooltip_spacing','column_gap','clip_margin','edge_stability','label_limit','bed_line_width','bed_text_size','dimensions_text_size','tooltip_text_size'),
@@ -32,10 +32,7 @@ def draw_section(section,layout,c):
         layout.operator('wm.nu3ds_authoring_workspace',text='Authoring Workspace',icon='WORKSPACE')
         layout.operator('view3d.nu3ds_temporary_hide',text='Temporarily Hide (hold shortcut)')
         return
-    if section=='attributes' and c.area.type=='VIEW_3D' and c.mode=='EDIT_MESH':
-        from . import attributes
-        attributes.draw_controls(layout,c)
-    elif section=='attributes':layout.label(text='Select mesh elements in Edit Mode to author attributes.')
+    if section=='attributes':layout.label(text='Attribute authoring is in Modeling')
     for name in FIELDS.get(section,()):
         # Sidebar quick actions keep their stable shortcut-capable operators.
         action={'dimensions_during_edits':'view3d.nu3ds_toggle_during_edits','command_feedback':'view3d.nu3ds_toggle_commands','bed_at_origin':'view3d.nu3ds_toggle_bed_origin'}.get(name)
@@ -65,7 +62,8 @@ def draw_states(layout,c):
     row=layout.row(align=True);row.operator('wm.nu3ds_import_states',text='Import',icon='IMPORT');row.operator('wm.nu3ds_export_states',text='Export',icon='EXPORT')
 
 class NU3DS_PT_main(bpy.types.Panel):
-    bl_label='NO3D Hud Overlays';bl_idname='NU3DS_PT_main';bl_space_type='VIEW_3D';bl_region_type='UI';bl_category='HUD'
+    bl_label='NO3D Hud Overlays';bl_idname='NU3DS_PT_main';bl_space_type='VIEW_3D';bl_region_type='UI';bl_category='Modeling'
+    bl_order=20
     def draw(self,c):
         r=config.ensure(c);s=config.session(c);layout=self.layout
         row=layout.row(align=True);row.operator('wm.nu3ds_toggle',text='Visible' if s.visible else 'Show HUD',depress=s.visible);row.operator('wm.nu3ds_hide',text='Hide All',icon='HIDE_ON')
@@ -74,7 +72,7 @@ class NU3DS_PT_main(bpy.types.Panel):
         if r.error:layout.label(text=r.error,icon='ERROR')
 
 class SectionPanel:
-    bl_space_type='VIEW_3D';bl_region_type='UI';bl_category='HUD';bl_parent_id='NU3DS_PT_main'
+    bl_space_type='VIEW_3D';bl_region_type='UI';bl_category='Modeling';bl_parent_id='NU3DS_PT_main'
     @classmethod
     def poll(cls,c):return hasattr(c.window_manager,'nu3ds') and preferences.promoted(c,cls.section)
     def draw(self,c):draw_section(self.section,self.layout,c)
