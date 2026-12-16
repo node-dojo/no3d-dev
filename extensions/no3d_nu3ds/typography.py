@@ -141,7 +141,11 @@ def sync_controls(session):
 
 def housekeeping(wm, immediate=False):
     from . import config
+    from . import preview
     live_keys=set()
+    if preview.sessions:
+        live_keys.add(request_key(preview.default_font))
+        resolved_path(preview.default_font)
     for session in wm.nu3ds.sessions:
         sync_controls(session)
         key=request_key(session.settings)

@@ -10,7 +10,7 @@ from bpy.app.handlers import persistent
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
-from . import config, measure, layout, typography, bed_marker, activity, commands
+from . import preview, config, measure, layout, typography, bed_marker, activity, commands
 from dataclasses import dataclass
 from pathlib import Path
 from functools import lru_cache
@@ -77,6 +77,7 @@ def draw_elements(item,stage):
     order += [key for key in elements if key not in order]
     for key in order:
         element=elements.get(key)
+        if key=='attribute_labels' and s.key in preview.sessions:continue
         if not element or (element.contexts and c.mode not in element.contexts) or not getattr(settings,key,False):continue
         if mode and not attention.visible(key,mode,settings.attribute_pin,settings.dimension_pin,bool(peek and not peek.get('automatic'))):continue
         needs_bounds='bounds' in element.dependencies and not (key=='print_bed' and settings.bed_at_origin)
@@ -92,12 +93,14 @@ def draw_elements(item,stage):
 def invalidate(scene=None, depsgraph=None):
     global revision
     revision+=1
+    preview.invalidate(depsgraph)
     measure.invalidate_bounds(depsgraph)
 
 @persistent
 def reset(*args):
     global epoch
     measure.invalidate_bounds()
+    preview.sessions.clear()
     epoch+=1;peeks.clear();interactions.clear();suppressed.clear();cache.clear();edge_choices.clear();activity.clear();commands.clear()
     for wm in bpy.data.window_managers:
         if hasattr(wm,'nu3ds'):wm.nu3ds.sessions.clear()
@@ -105,6 +108,7 @@ def reset(*args):
 
 def hide_all(context):
     global epoch
+    preview.sessions.clear()
     epoch+=1;peeks.clear();interactions.clear();suppressed.clear();activity.clear();commands.clear()
     for s in context.window_manager.nu3ds.sessions:s.visible=False
     config.redraw(context=context)
@@ -124,14 +128,22 @@ def frame():
     if automatic and not peek:
         point=activity.cursor(c)
         if point is not None:peek={'mouse':point,'automatic':True}
+    if automatic:
+        data={**automatic['data'],'edit_edges':automatic.get('edges',[]) if automatic.get('draw_edges',True) else []}
+        data.update(during_edit_active=True,tooltip_axes=automatic['axes'] if settings.edit_tooltip_axes=='CHANGED' else (0,1,2))
+        return c,s,settings,data,peek
+    if c.mode=='EDIT_MESH' and not peek:
+        from . import attention
+        quiet=settings.smart_context and not settings.dimension_pin and attention.context(c.window)=='ATTRIBUTE'
+        if quiet or not settings.object_dimensions:
+            return c,s,settings,None,peek
     # Invalidate on selection changes, evaluation changes, or measurement mode.
     allow_edit=settings.dimensions_during_edits or bool(peek)
-    k=(s.key,c.view_layer.as_pointer(),tuple(o.as_pointer() for o in c.selected_objects),c.active_object.as_pointer() if c.active_object else 0,c.mode,settings.target,settings.measurement_source,allow_edit,revision)
+    k=(s.key,c.view_layer.as_pointer(),(tuple(o.as_pointer() for o in c.selected_objects) if settings.target=='SELECTION' else ()),c.active_object.as_pointer() if c.active_object else 0,c.mode,settings.target,settings.measurement_source,allow_edit,revision)
     entry=cache.get(s.key)
     if not entry or entry[0]!=k:
         data=measure.snapshot(c,settings,edit_mesh=allow_edit);cache[s.key]=(k,data)
     else:data=entry[1]
-    if automatic:data={**automatic['data'],'edit_edges':automatic.get('edges',[]) if automatic.get('draw_edges',True) else []}
     if data is not None and settings.dimensions_during_edits and not (peek and not peek.get('automatic')):
         data={**data,'during_edit_active':bool(automatic),'tooltip_axes':automatic['axes'] if automatic and settings.edit_tooltip_axes=='CHANGED' else (0,1,2)}
     if data is None and not (settings.print_bed and settings.bed_at_origin) and not settings.command_feedback:return None
@@ -225,19 +237,31 @@ def record_error(tag):
     if tag not in errors:errors.add(tag);traceback.print_exc()
 
 
+def preview_only(c):
+    # Explicit dimension pins and a held dimension peek retain priority.
+    s=config.session(c,False)
+    return s is None or not (s.settings.dimension_pin or s.key in peeks)
+
+
 def draw_world():
     global last_ms
     started=time.perf_counter();previous_blend=gpu.state.blend_get();previous_width=gpu.state.line_width_get()
     try:
+        active=preview.current(bpy.context,suppressed)
+        if active:
+            preview.world(bpy.context,*active)
+            if preview_only(bpy.context):return
         item=frame()
         if not item:return
         from . import occlusion
         c,session,cfg,data,peek=item
-        if c.mode=='EDIT_MESH' and cfg.object_dimensions and data is not None and (data.get('during_edit_active') is not False or peek):
+        if (c.mode=='EDIT_MESH' and cfg.object_dimensions and data is not None
+                and data.get('edit_edges')!=[] and (data.get('during_edit_active') is not False or peek)):
             # Sample editable coordinates in the same draw as viewport depth.
             # The activity timer's older edges can fall behind the moving surface.
             edges=measure.edit_edges(c,cfg,bool(activity.editing_operators(c.window)))
-            occlusion.capture(c,cfg,edges,revision)
+            if edges:occlusion.capture(c,cfg,edges,revision)
+            else:occlusion.frames[occlusion.key(c)]={'mode':'THROUGH','edges':[]}
         gpu.state.blend_set('ALPHA');draw_elements(item,'world')
     except Exception:record_error('world')
     finally:
@@ -415,11 +439,15 @@ def bed_label(c, s, cfg, data, peek):
 def draw_screen():
     previous_blend=gpu.state.blend_get();previous_width=gpu.state.line_width_get()
     try:
+        active=preview.current(bpy.context,suppressed)
+        if active:
+            preview.screen(bpy.context,*active)
+            if preview_only(bpy.context):return
         item=frame()
         if not item:return
         c,s,cfg,data,peek=item;gpu.state.blend_set('ALPHA')
         draw_elements(item,'screen')
-        if data is None and cfg.measurement_source=='MESH' and c.active_object and s.visible:
+        if data is None and c.mode=='OBJECT' and cfg.measurement_source=='MESH' and c.active_object and s.visible:
             text(c,cfg,'No mesh output',Vector((24,48)),cfg.text_color)
         if c.window_manager.nu3ds.diagnostics:text(c,cfg,f'Nu3ds draw {last_ms:.2f} ms · revision {revision}',Vector((20,24)),cfg.text_color)
     except Exception:record_error('screen')
@@ -435,6 +463,7 @@ def housekeeping():
     legacy_active=False
     wm=bpy.context.window_manager
     if not wm:return .25
+    preview.prune(wm)
     # Inspect preferences through RNA only, never import another extension.
     found_key=None;previous_printer=print_output_printer
     for entry in bpy.context.preferences.addons:
@@ -479,7 +508,7 @@ def register():
     for callbacks, fn in _measurement_handlers():
         if fn not in callbacks:callbacks.append(fn)
     measure.enable_bounds_cache(True)
-    if not bpy.app.background and not bpy.app.timers.is_registered(housekeeping):bpy.app.timers.register(housekeeping,first_interval=.25)
+    if not bpy.app.background and not bpy.app.timers.is_registered(housekeeping):bpy.app.timers.register(housekeeping,first_interval=.25,persistent=True)
     activity.register();commands.register()
 
 

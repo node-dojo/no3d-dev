@@ -142,6 +142,10 @@ def poll():
     global serial,history
     wm=bpy.context.window_manager
     if not wm or not hasattr(wm,'nu3ds'):return .05
+    if not records and not windows and not watchers and not any(
+            s.visible and s.settings.command_feedback for s in wm.nu3ds.sessions):
+        history=None
+        return .25
     now=time.monotonic();live=set();active_windows=set()
     retained=[(op.as_pointer(),identifier(op)) for op in wm.operators if op]
     current_history=set(retained)
@@ -193,13 +197,14 @@ def poll():
     state=max(eligible,key=lambda s:s['input']['time'],default=None)
     if state:
         for ptr,name in new_history:observed(state,name,'Executed',now)
-    for key in set(records)-live:records.pop(key,None)
+    for key in list(records):
+        if key not in live or not read(key):records.pop(key,None)
     for wp in set(watchers)-active_windows:watchers.pop(wp,None);windows.pop(wp,None)
     return .05
 
 
 def register():
-    if not bpy.app.background and not bpy.app.timers.is_registered(poll):bpy.app.timers.register(poll,first_interval=.05)
+    if not bpy.app.background and not bpy.app.timers.is_registered(poll):bpy.app.timers.register(poll,first_interval=.05,persistent=True)
 
 
 def unregister():

@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 import bpy
 
-from . import attributes, ids, shortcut_operators
+from . import attributes, compass, ids, shortcut_operators
 
 
 @dataclass(frozen=True)
@@ -128,6 +128,12 @@ class VIEW3D_OT_no3d_attribute_pie(bpy.types.Operator):
                 and attributes.has_mesh(context) and context.mode in {'OBJECT', 'EDIT_MESH'})
 
     def execute(self, context):
+        if context.mode == 'EDIT_MESH':
+            region = next((r for r in context.area.regions if r.type == 'WINDOW'), None)
+            if region:
+                with context.temp_override(region=region):
+                    compass.preview()
+                    return bpy.ops.wm.call_menu_pie('INVOKE_DEFAULT', name='NO3D_MODELING_MT_compass')
         return bpy.ops.wm.call_menu_pie('INVOKE_DEFAULT', name='NO3D_MODELING_MT_attributes')
 
     def invoke(self, context, event):

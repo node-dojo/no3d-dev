@@ -254,3 +254,9 @@ Install/update from the No3d Dev feed:
 https://node-dojo.github.io/no3d-dev/index.json
 HUD requires Blender 5.2+. No3d Dev 4.6.4 adds the slot-7 HUD shortcut. Install HUD
 once on each machine; subsequent releases appear as normal extension updates.
+
+## Temporary value overlay · 0.6.6
+
+In Modeling 1.0.16, open the native Edit Mode pie with Command+Shift+A for a brief preview. Mask members show in NO3D yellow. Float values use ink through gray to yellow on a 0–1 scale, expanding to the visible range for values outside those limits. Inspect reads a value at the pointer. Click or press Esc to stop. Pin follows the active compatible attribute until unpinned, changing object or domain, leaving Edit Mode or closing the viewport.
+
+The preview reads visible elements of the active edit mesh, including unselected ones. It respects viewport overlays and X-ray. It creates no scene data or saved HUD state. The overlay uses the existing draw handlers and caches GPU data until the target or geometry changes. No Weight Paint session is started.

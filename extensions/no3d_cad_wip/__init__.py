@@ -9,13 +9,13 @@ import sys
 import bpy
 from bpy.types import AddonPreferences, Operator, Panel
 
-from . import attributes, batch_embed, contexts, feature_tools, feature_workbench, generic_ftool, ids, keymaps, mesh_line, object_references, pies, promote_inputs, split_with_plane
+from . import attributes, batch_embed, compass, contexts, feature_tools, feature_workbench, generic_ftool, ids, keymaps, mesh_line, object_references, pies, promote_inputs, split_with_plane
 
 
 bl_info = {
     "name": "No3d Modeling",
     "author": "Joe Bowers",
-    "version": (1, 0, 15),
+    "version": (1, 0, 16),
     "blender": (5, 2, 0),
     "location": "View3D > Sidebar > NO3D Dev",
     "description": "Live development container for native No3d CAD workflows",
@@ -43,7 +43,7 @@ def _reload_package(package_name: str):
         module.unregister()
         for child_name in (
             "ids", "library", "contexts", "feature_tools", "split_with_plane",
-            "attributes", "feature_workbench", "generic_ftool", "mesh_line", "batch_embed", "keymaps", "object_references", "pies", "promote_inputs",
+            "attributes", "compass", "feature_workbench", "generic_ftool", "mesh_line", "batch_embed", "keymaps", "object_references", "pies", "promote_inputs",
         ):
             child = sys.modules.get(f"{package_name}.{child_name}")
             if child is not None:
@@ -122,7 +122,7 @@ CLASSES = (
     NO3D_CAD_PT_node_tools,
 )
 
-SECTIONS = (feature_workbench, attributes, split_with_plane, generic_ftool, mesh_line, batch_embed, object_references, promote_inputs, feature_tools, pies)
+SECTIONS = (feature_workbench, attributes, compass, split_with_plane, generic_ftool, mesh_line, batch_embed, object_references, promote_inputs, feature_tools, pies)
 FEATURE_TOOL_SPECS = (
     generic_ftool.FEATURE_TOOL_SPEC,
     split_with_plane.FEATURE_TOOL_SPEC,

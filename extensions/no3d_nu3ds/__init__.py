@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """No3d Nu3ds: Blender overlays, separate from the unrelated HUD project."""
 import bpy
-from . import config, runtime, operators, ui, attributes, preferences
-bl_info={'name':'NO3D Hud Overlays','author':'NO3D Tools','version':(0,6,5),'blender':(5,2,0),'category':'3D View'}
+from . import config, runtime, operators, ui, attributes, preferences, preview
+bl_info={'name':'NO3D Hud Overlays','author':'NO3D Tools','version':(0,6,6),'blender':(5,2,0),'category':'3D View'}
 
-CLASSES=(*config.CLASSES,*preferences.CLASSES,*operators.CLASSES,*ui.CLASSES,*attributes.CLASSES)
+CLASSES=(*config.CLASSES,*preferences.CLASSES,*operators.CLASSES,*ui.CLASSES,*attributes.CLASSES,*preview.CLASSES)
 def register():
     for cls in CLASSES:bpy.utils.register_class(cls)
     bpy.types.WindowManager.nu3ds=bpy.props.PointerProperty(type=config.NU3DS_Runtime)

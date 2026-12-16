@@ -155,7 +155,7 @@ Object Mode also supports rename, delete, type changes, and collection publicati
 
 ## Add Named Attribute (local 1.0.12)
 
-Select a row in **Modeling → Attribute Authoring**, then choose **Add Named Attribute**. It inserts one native reader with that attribute's name and matching data type into the open Geometry Nodes group. It does not create, assign, rename, or publish mesh attributes, and it leaves existing node connections intact. The reader becomes selected and active.
+Select a row in **Modeling → Attribute Authoring**, then choose **Add to Node Editor**. It inserts one native reader with that attribute's name and matching data type into the open Geometry Nodes group. It does not create, assign, rename, or publish mesh attributes, and it leaves existing node connections intact. The reader becomes selected and active.
 
 From the viewport, the destination must be the single visible Geometry Nodes editor on the current screen; the node appears at its visible center. An Attribute Palette invoked inside a Geometry Nodes editor uses that editor's cursor position and current nested group. Pinned groups remain the destination even when they belong to another object: the field reads the consuming geometry, as a normal Named Attribute node does. Multiple visible editors require invoking Attribute Palette in the intended editor. No editor, missing attribute, unsupported storage type, and linked/read-only destination produce native disabled reasons.
 
@@ -165,7 +165,14 @@ Works in Object and Mesh Edit Mode without changing modes. Supports Boolean, Flo
 
 **Feature Tools Pie** opens with the existing viewport **Command+Shift+F** shortcut. Its four actions are New F-Tool, Embed Selected as F-Tools, Split with Plane, and Mesh Line as F-Tool. The old direct Embed action is retained inside the pie and remains separately callable. The existing Node Editor Shift+F search is unchanged.
 
-**Attribute Authoring Pie** opens with **Command+Shift+A**. In Mesh Edit Mode it provides New Point/Edge/Face Mask, New Point/Edge/Face Float, New Point/Edge/Face Boolean, Assign True/Value, Select True/Matching, Find Attribute, and Attribute Palette. New Boolean uses the same selection-based action as the sidebar and the existing Mask gesture. Selected visible elements start True and the rest start False. With nothing selected, Boolean starts entirely False. Creation follows the current selection domain; ambiguous mixed modes disable creation, and assignment/selection require a matching active attribute domain. In Object Mode it provides Find Attribute, Assign True/False or Value, Attribute Palette, and Rename. Native operations own any necessary value dialog; creation never asks for a name.
+**Attribute Authoring Pie** opens with **Command+Shift+A**. Object Mode keeps the original pie. In Edit Mode, the native Split Compass uses one active selection domain on the active mesh. Use 1, 2 or 3 for vertices, edges or faces.
+
+- **Right** lists compatible rows. Click a name to change the edit target. Use its adjacent button to update the mesh selection independently. Add is the default. Option subtracts. Shift includes Boolean rows between the last anchor and this row. Intersect and Only are explicit alternatives. Float rows open a native value or range dialog.
+- **Left** assigns or removes selected elements from the active mask, or sets a Float value.
+- **Top** selects members or non-members, or matches Float values.
+- **Bottom** creates a Boolean or Float. With Nu3ds 0.6.6 enabled, Inspect reads exact values under the pointer until click or Esc. Pin keeps the overlay visible while editing.
+
+The native pie closes after an action. Choose **Keep open** (or **All attributes** for a longer list) to combine rows in one scrolling popup. Hidden elements are excluded. Existing mesh sharing still applies. Changes use Blender undo.
 
 Both menus have launch buttons in their Modeling section headers and are searchable by their pie names through F3. Joe confirmed Command+Shift+A to match the verified Feature Tool modifier convention. Both shortcuts are scoped to the 3D View; OS/keyboard mappings are unchanged. Add Named Attribute remains its own list button.
 

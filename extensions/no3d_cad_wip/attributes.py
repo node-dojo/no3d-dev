@@ -13,6 +13,9 @@ NAMED_ATTRIBUTE_TYPES = {t: t for t in (
     'BOOLEAN', 'FLOAT', 'INT', 'FLOAT_VECTOR', 'FLOAT_COLOR', 'QUATERNION', 'FLOAT4X4',
 )}
 NAMED_ATTRIBUTE_TYPES.update(INT8='INT', FLOAT2='FLOAT_VECTOR', BYTE_COLOR='FLOAT_COLOR')
+ROW_MODES=[('ADD','Add','Add members','ADD',0),
+        ('SUBTRACT','Deselect','Deselect members','REMOVE',1),('INTERSECT','Intersect','Keep selected members','SELECT_INTERSECT',2),
+        ('REPLACE','Only','Select only members','SELECT_SET',3)]
 SCOPES=[('SELECTED','Selected elements','Visible elements retained from the last Edit Mode selection'),('ALL','All elements','Every element on this attribute domain, including hidden elements')]
 
 def layers(seq,t):return seq.layers.bool if t=='BOOLEAN' else seq.layers.float
@@ -20,6 +23,11 @@ def layers(seq,t):return seq.layers.bool if t=='BOOLEAN' else seq.layers.float
 def number(value):return format(float(value),'.7g')
 
 class NO3D_MODELING_AttributeInputs(bpy.types.PropertyGroup):
+    combine:EnumProperty(name='Row selection',items=ROW_MODES,options={'SKIP_SAVE'})
+    anchor:StringProperty(options={'SKIP_SAVE'})
+    anchor_owner:StringProperty(options={'SKIP_SAVE'})
+    anchor_domain:StringProperty(options={'SKIP_SAVE'})
+    membership:EnumProperty(name='Match',items=[('IN','Members','Elements in this mask'),('OUT','Non-members','Elements outside this mask')])
     scope:EnumProperty(name='Apply to',items=SCOPES,default='SELECTED')
     value:FloatProperty(name='Value',default=1.0,precision=4)
     match:EnumProperty(name='Match',items=[('VALUE','Value','Match within tolerance'),('RANGE','Range','Match inclusive minimum and maximum')])
@@ -164,6 +172,7 @@ class NU3DS_OT_attribute_new(MeshAction,bpy.types.Operator):
     @classmethod
     def poll(cls,c):return editable(c) and writable(c)
     data_type:EnumProperty(name='Type',items=[('BOOLEAN','Boolean','Selection mask'),('FLOAT','Float','Numeric values')],default='BOOLEAN')
+    temporary_preview:BoolProperty(options={'HIDDEN','SKIP_SAVE'})
     float_value:FloatProperty(name='Initial Value',default=1.0,precision=4)
     def run(self,c):
         d=domain(c);mesh=c.object.data;bm=bmesh.from_edit_mesh(mesh);seq=sequence(bm,d)
@@ -178,9 +187,12 @@ class NU3DS_OT_attribute_new(MeshAction,bpy.types.Operator):
         try:
             labels = bpy.ops.view3d.nu3ds_attribute_labels
             # Earlier HUD releases only support toggling. Do not switch labels off.
-            if 'enable' in labels.get_rna_type().properties:
+            if not self.temporary_preview and 'enable' in labels.get_rna_type().properties:
                 labels(enable=True)
         except (AttributeError,RuntimeError,KeyError):pass
+        if self.temporary_preview:
+            try:bpy.ops.view3d.nu3ds_attribute_preview(action='FLASH')
+            except (AttributeError,RuntimeError,KeyError,TypeError):pass
         self.report({'INFO'},name+' assigned and published')
 
 class NU3DS_OT_attribute_assign(MeshAction,bpy.types.Operator):
@@ -216,8 +228,35 @@ class NU3DS_OT_attribute_assign(MeshAction,bpy.types.Operator):
         for e in chosen:e[layer]=self.float_value if t=='FLOAT' else self.value
         publish(c.object,name);finish(c)
 
+def candidates(mesh, d):
+    """Plain descriptors remain usable when Blender refreshes Attribute RNA."""
+    return [(a.name, a.data_type) for a in mesh.attributes
+            if a.domain == d and a.data_type in TYPES and not a.name.startswith('.')
+            and not a.is_required and not getattr(a, 'is_internal', False)]
+
+
+def selection_target(c, name, anchor=''):
+    d = domain(c)
+    mesh = c.object.data
+    if not name:
+        name = current(c).name
+    rows = candidates(mesh, d)
+    kind = dict(rows).get(name)
+    if not kind:
+        raise ValueError('Choose an attribute in the active selection mode')
+    if not anchor:
+        return d, kind, [name]
+    masks = [n for n, t in rows if t == 'BOOLEAN']
+    if anchor not in masks or name not in masks:
+        raise ValueError('Select two Boolean masks in this domain')
+    lo, hi = sorted((masks.index(anchor), masks.index(name)))
+    return d, kind, masks[lo:hi+1]
+
+
 class NU3DS_OT_attribute_select(MeshAction,bpy.types.Operator):
-    bl_idname='mesh.nu3ds_attribute_select';bl_label='Select by Active Attribute'
+    bl_idname='mesh.nu3ds_attribute_select';bl_label='Select by Attribute'
+    attribute_name:StringProperty(options={'HIDDEN','SKIP_SAVE'})
+    range_anchor:StringProperty(options={'HIDDEN','SKIP_SAVE'})
     @classmethod
     def poll(cls,c):return editable(c)
     value:BoolProperty(name='Match',default=True)
@@ -227,7 +266,7 @@ class NU3DS_OT_attribute_select(MeshAction,bpy.types.Operator):
     minimum:FloatProperty(name='Minimum',default=0.0,precision=4)
     maximum:FloatProperty(name='Maximum',default=1.0,precision=4)
     def invoke(self,c,event):
-        try:t=current(c).data_type
+        try:_,t,_=selection_target(c,self.attribute_name,self.range_anchor)
         except ValueError as exc:self.report({'ERROR'},str(exc));return {'CANCELLED'}
         if t=='FLOAT':
             draft=c.window_manager.no3d_attribute_inputs
@@ -239,21 +278,38 @@ class NU3DS_OT_attribute_select(MeshAction,bpy.types.Operator):
     def draw(self,c):
         self.layout.prop(self,'mode');self.layout.prop(self,'match')
         for key in (('float_value','tolerance') if self.match=='VALUE' else ('minimum','maximum')):self.layout.prop(self,key)
-    mode:EnumProperty(items=[('REPLACE','Replace',''),('ADD','Add',''),('SUBTRACT','Subtract','')])
+    mode:EnumProperty(name='Selection',items=[('REPLACE','Select only',''),('ADD','Add',''),
+                                             ('SUBTRACT','Deselect',''),('INTERSECT','Intersect','')])
     def run(self,c):
-        a=current(c);name=a.name;d=a.domain;t=a.data_type
-        if domain(c)!=d:raise ValueError('Selection mode must match the attribute domain')
-        bm=bmesh.from_edit_mesh(c.object.data);seq=sequence(bm,d);layer=layers(seq,t).get(name)
-        if layer is None:raise ValueError('Attribute unavailable')
-        if t=='FLOAT' and self.match=='RANGE' and self.minimum>self.maximum:raise ValueError('Minimum must not exceed maximum')
-        if self.mode=='REPLACE':
-            for collection in (bm.faces,bm.edges,bm.verts):
-                for e in collection:e.select_set(False)
+        d, kind, names = selection_target(c, self.attribute_name, self.range_anchor)
+        bm = bmesh.from_edit_mesh(c.object.data)
+        seq = sequence(bm, d)
+        sources = [layers(seq, kind).get(name) for name in names]
+        if None in sources:
+            raise ValueError('Attribute unavailable')
+        if kind == 'FLOAT' and self.match == 'RANGE' and self.minimum > self.maximum:
+            raise ValueError('Minimum must not exceed maximum')
+        mode = self.mode
+        if mode == 'REPLACE':
             bm.select_history.clear()
         for e in seq:
-            matches=bool(e[layer])==self.value if t=='BOOLEAN' else (abs(e[layer]-self.float_value)<=self.tolerance if self.match=='VALUE' else self.minimum<=e[layer]<=self.maximum)
-            if not e.hide and matches:e.select_set(self.mode!='SUBTRACT')
-        bm.select_flush_mode();finish(c)
+            if e.hide:
+                continue
+            if kind == 'BOOLEAN':
+                hit = any(e[layer] for layer in sources) == self.value
+            else:
+                v = e[sources[0]]
+                hit = (abs(v - self.float_value) <= self.tolerance if self.match == 'VALUE'
+                       else self.minimum <= v <= self.maximum)
+            if mode == 'REPLACE' or (mode == 'ADD' and hit):
+                e.select = hit
+            elif (mode == 'SUBTRACT' and hit) or (mode == 'INTERSECT' and not hit):
+                e.select = False
+        # Reconcile lower domains once. Deselecting each face recursively also
+        # clears vertices shared by adjacent faces that should stay selected.
+        bm.select_flush_mode()
+        bm.select_history.validate()
+        finish(c)
 
 class NU3DS_OT_attribute_rename(MeshAction,bpy.types.Operator):
     bl_idname='mesh.nu3ds_attribute_rename';bl_label='Rename Active Attribute'
@@ -426,7 +482,7 @@ def selection_summary(c,name,d,type_name):
 
 _table_summaries={}
 
-def table_snapshot(c):
+def table_snapshot(c, membership=None):
     # Acquiring Edit BMesh can invalidate Attribute RNA references. Do it once
     # before template_list, never inside draw_item while Blender holds a row.
     mesh=c.object.data
@@ -438,7 +494,12 @@ def table_snapshot(c):
         for name,d,t in descriptors:
             if d not in PREFIX or t not in TYPES:continue
             layer=layers(sequence(bm,d),t).get(name)
-            if layer is not None:summaries[name]=summarize((e[layer] for e in selected[d]),t)
+            if layer is not None:
+                if t=='BOOLEAN' and selected[d]:
+                    members=sum(bool(e[layer]) for e in selected[d])
+                    summaries[name]=f'{members}/{len(selected[d])}'
+                    if membership is not None:membership[name]=members
+                else:summaries[name]=summarize((e[layer] for e in selected[d]),t)
     else:
         scope=c.window_manager.no3d_attribute_inputs.scope if c.mode=='OBJECT' else 'SELECTED'
         selected={d:object_targets(mesh,d,scope) for d in PREFIX}
@@ -628,7 +689,8 @@ def draw_controls(layout,c):
         layout.prop(c.window_manager.no3d_attribute_inputs,'scope')
         layout.label(text='Selected = last Edit Mode selection',icon='INFO')
     elif not editable(c):layout.label(text='Inspect here; use Object or Edit Mode to modify',icon='INFO')
-    summaries,counts=table_snapshot(c)
+    membership={}
+    summaries,counts=table_snapshot(c,membership)
     header=layout.split(factor=.43);header.label(text='Attribute')
     row=header.row(align=True)
     for title in ('Domain','Type','Scope' if c.mode=='OBJECT' else 'Value'):row.label(text=title)
@@ -646,7 +708,11 @@ def draw_controls(layout,c):
     name,d,t=a.name,a.domain,a.data_type
     draw_attribute_type(layout, c, t)
     count=counts[d]
-    layout.label(text=f'{count} '+('elements in scope' if c.mode=='OBJECT' else 'selected')+' · '+summaries.get(name,'—'))
+    if t=='BOOLEAN' and editable(c):
+        members=membership.get(name,0)
+        layout.label(text=f'{members} of {count} selected {d.lower()}s in mask')
+    else:
+        layout.label(text=f'{count} '+('elements in scope' if c.mode=='OBJECT' else 'selected')+' · '+summaries.get(name,'—'))
     try:matched=c.mode=='OBJECT' or domain(c)==d
     except ValueError:matched=False
     if editable(c) and not matched:layout.label(text='Switch selection mode to '+d.title(),icon='INFO')
@@ -654,13 +720,19 @@ def draw_controls(layout,c):
     scope=c.window_manager.no3d_attribute_inputs.scope if c.mode=='OBJECT' else 'SELECTED'
     box.operator_context='EXEC_DEFAULT'
     if t=='BOOLEAN':
+        box.label(text='Edit mask')
         row=box.row(align=True)
-        op=row.operator(action_id(c,'mesh.nu3ds_attribute_assign'),text='Assign True');op.value=True;op.scope=scope
-        op=row.operator(action_id(c,'mesh.nu3ds_attribute_assign'),text='Clear / False');op.value=False;op.scope=scope
-        for value in (True,False):
+        for value,label in ((True,'Assign to mask'),(False,'Remove from mask')):
+            op=row.operator(action_id(c,'mesh.nu3ds_attribute_assign'),text=label)
+            op.value=value;op.scope=scope
+        if editable(c):
+            draft=c.window_manager.no3d_attribute_inputs
+            box.label(text='Mesh selection')
+            box.prop(draft,'membership',expand=True)
             row=box.row(align=True)
-            for mode,label in [('REPLACE','Select'),('ADD','Add'),('SUBTRACT','Deselect')]:
-                op=row.operator('mesh.nu3ds_attribute_select',text=label+' '+str(value));op.value=value;op.mode=mode
+            for mode,label in [('REPLACE','Select only'),('ADD','Add'),('SUBTRACT','Deselect')]:
+                op=row.operator('mesh.nu3ds_attribute_select',text=label)
+                op.value=draft.membership=='IN';op.mode=mode
     else:
         draft=c.window_manager.no3d_attribute_inputs
         row=box.row(align=True);row.prop(draft,'value')
@@ -681,6 +753,10 @@ def draw_controls(layout,c):
     row.operator(action_id(c,'mesh.nu3ds_attribute_collection'),text='Add Collection to Nodes')
     try:bpy.ops.view3d.nu3ds_attribute_labels.get_rna_type()
     except (AttributeError,RuntimeError,KeyError):return
+    if editable(c) and matched:
+        try:bpy.ops.view3d.nu3ds_attribute_preview.get_rna_type()
+        except (AttributeError, RuntimeError, KeyError):pass
+        else:layout.operator('view3d.nu3ds_attribute_preview',text='Toggle value overlay',icon='OVERLAY').action='TOGGLE'
     layout.operator('view3d.nu3ds_attribute_labels',text='Toggle Active Attribute Labels')
 
 

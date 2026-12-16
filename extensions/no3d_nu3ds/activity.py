@@ -129,6 +129,9 @@ def poll():
     from . import runtime
     wm=bpy.context.window_manager
     if not wm or not hasattr(wm,'nu3ds'):return .05
+    if not states and not native_edges and not observers and not any(
+            s.visible and s.settings.dimensions_during_edits for s in wm.nu3ds.sessions):
+        return .25
     now=time.monotonic();live=set();edit_live=set();completed=completed_operator(wm)
     for window in wm.windows:
         operations=editing_operators(window)
@@ -138,6 +141,7 @@ def poll():
             key=f'{window.as_pointer()}:{area.as_pointer()}'
             session=next((s for s in wm.nu3ds.sessions if s.key==key),None)
             if not session or not session.visible or not session.settings.dimensions_during_edits or not area.spaces.active.overlay.show_overlays:continue
+            if key in runtime.preview.sessions and not session.settings.dimension_pin:continue
             if window.screen.is_animation_playing:continue
             region=next((r for r in area.regions if r.type=='WINDOW'),None)
             if region is None:continue
@@ -175,7 +179,7 @@ def poll():
 
 
 def register():
-    if not bpy.app.background and not bpy.app.timers.is_registered(poll):bpy.app.timers.register(poll,first_interval=.05)
+    if not bpy.app.background and not bpy.app.timers.is_registered(poll):bpy.app.timers.register(poll,first_interval=.05,persistent=True)
 
 
 def unregister():
