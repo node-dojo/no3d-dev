@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "agent_bridge"
-version = "0.4.2"
+version = "0.4.3"
 name = "Agent Bridge"
 tagline = "Serve this Blender to coding agents by .blend filename"
 maintainer = "Joe Bowers <joe@welltarot.com>"
@@ -36,6 +36,7 @@ files = "Writes this instance's connection info under ~/.blender-pairs"
 # Blender entry points).
 [build]
 paths = [
+  "shortcut_operators.py",
   "AGENT.md",
   "__init__.py",
   "references/BLENDER_5_2_VSE_AND_NODES.md",

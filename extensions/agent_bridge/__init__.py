@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Agent Bridge — Blender-side serve+register so agents can target this
 instance by its .blend filename via the Agent Bridge MCP server."""
+from . import shortcut_operators
 
 __all__ = ("register", "unregister", "build_register_payload")
 
@@ -1173,15 +1174,15 @@ if _HAS_BPY:
                 row = layout.row(align=True)
                 row.label(text=f"Serving :{entry.get('port')}", icon="CHECKMARK")
                 copy_op = row.operator(
-                    "agent_bridge.copy_context_address",
+                    shortcut_operators.operator_id("agent_bridge.copy_context_address"),
                     text="",
                     icon="COPYDOWN",
                 )
                 copy_op.scope = "INSTANCE"
-                row.operator("agent_bridge.stop", text="", icon="UNLINKED")
+                row.operator(shortcut_operators.operator_id("agent_bridge.stop"), text="", icon="UNLINKED")
                 layout.label(text=f"As: {entry.get('blendfile_stem') or '(unsaved)'}")
             else:
-                layout.operator("agent_bridge.serve", icon="LINKED")
+                layout.operator(shortcut_operators.operator_id("agent_bridge.serve"), icon="LINKED")
                 if _user_stopped:
                     layout.label(text="Auto-serve paused for this session.", icon="INFO")
 
@@ -1205,7 +1206,7 @@ if _HAS_BPY:
                     line = f"{stem}  :{port}  pid{pid}"
                     row = parent.row(align=True)
                     op = row.operator(
-                        "agent_bridge.copy_context_address",
+                        shortcut_operators.operator_id("agent_bridge.copy_context_address"),
                         text=line,
                         icon="COPYDOWN",
                         emboss=True,
@@ -1231,7 +1232,7 @@ if _HAS_BPY:
             proj_row = launch_box.row()
             proj_row.enabled = bool(blendfile)
             proj_row.operator(
-                "agent_bridge.launch_claude",
+                shortcut_operators.operator_id("agent_bridge.launch_claude"),
                 text="Launch Terminal Here",
                 icon="PLAY",
             )
@@ -1244,7 +1245,7 @@ if _HAS_BPY:
                 )
             # Drift-check ritual made one click.
             launch_box.operator(
-                "agent_bridge.refresh_drift_map",
+                shortcut_operators.operator_id("agent_bridge.refresh_drift_map"),
                 text="Refresh Drift Map",
                 icon="FILE_REFRESH",
             )
@@ -1274,19 +1275,19 @@ if _HAS_BPY:
                         col.label(text=d["label"], icon="DOT")
                         btn_row = col.row(align=True)
                         op1 = btn_row.operator(
-                            "agent_bridge.open_in_blender_text",
+                            shortcut_operators.operator_id("agent_bridge.open_in_blender_text"),
                             text="Blender",
                             icon="WORDWRAP_ON",
                         )
                         op1.filepath = d["path"]
                         op2 = btn_row.operator(
-                            "agent_bridge.open_in_default_editor",
+                            shortcut_operators.operator_id("agent_bridge.open_in_default_editor"),
                             text="Editor",
                             icon="GREASEPENCIL",
                         )
                         op2.filepath = d["path"]
                         op3 = btn_row.operator(
-                            "agent_bridge.reveal_folder",
+                            shortcut_operators.operator_id("agent_bridge.reveal_folder"),
                             text="Folder",
                             icon="FILE_FOLDER",
                         )
@@ -1420,8 +1421,10 @@ if _HAS_BPY:
                     bpy.app.timers.register(_auto_serve_timer, first_interval=_AUTO_SERVE_DELAY)
             except Exception:  # pylint: disable=broad-exception-caught
                 pass
+        shortcut_operators.register(__package__, ('agent_bridge',), namespace='wm', overrides={})
 
     def unregister():
+        shortcut_operators.unregister()
         _unregister_keymaps()
         _remove_handlers()
         try:

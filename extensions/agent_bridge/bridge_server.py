@@ -40,16 +40,22 @@ def build_server():
     import os
     import pkgutil
     import yaml
-    from mcp.server.fastmcp import FastMCP
     import blmcp
     import blmcp.tools as tools_pkg
     from . import bridge_tools
+    from .mcp_compat import new_server
 
     data_dir = os.path.join(os.path.dirname(os.path.abspath(blmcp.__file__)), "data")
     with open(os.path.join(data_dir, "prompts.yml"), encoding="utf-8") as fh:
         prompts = yaml.safe_load(fh)
 
-    mcp = FastMCP("agent-bridge", instructions=str(prompts["initial_instructions"]))
+    instructions = str(prompts["initial_instructions"]) + "\n\n" + (
+        "For Geometry Nodes work, read and follow the canonical local protocol at "
+        "/Users/joebowers/Library/Mobile Documents/iCloud~md~obsidian/Documents/"
+        "Vault_001/Agent/Blender Geometry Nodes Instructions.md. It governs node "
+        "naming, frame-based annotation, and durable learning updates."
+    )
+    mcp = new_server("agent-bridge", instructions=instructions)
 
     for _importer, modname, _ispkg in pkgutil.iter_modules(tools_pkg.__path__):
         if modname.endswith("_toolcode") or modname.startswith("_template_"):
