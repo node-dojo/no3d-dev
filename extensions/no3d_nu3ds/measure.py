@@ -1,6 +1,7 @@
 """Measurement snapshots; object-axis dimensions and world selection bounds."""
 import math
 import bpy
+import numpy as np
 from mathutils import Vector, Matrix
 
 SUPPORTED={'MESH','CURVE','SURFACE','FONT','META','CURVES'}
@@ -49,6 +50,130 @@ def source_points(obj,dg,source):
         return [Vector(v) for v in obj.bound_box]
     return geometry_points(obj.evaluated_get(dg).evaluated_geometry(),mesh_only=source=='MESH')
 
+# Only filled while the runtime's invalidation handlers are installed. Values
+# contain detached vectors and integer IDs, never evaluated RNA or geometry.
+_MAX_BOUNDS = 512
+_bounds_cache = None
+
+
+def enable_bounds_cache(enabled):
+    global _bounds_cache
+    _bounds_cache = {} if enabled else None
+
+
+def invalidate_bounds(depsgraph=None):
+    if not _bounds_cache:
+        return
+    if depsgraph is None:
+        _bounds_cache.clear()
+        return
+    changed = set()
+    try:
+        for update in depsgraph.updates:
+            # Blender propagates modifier input changes to the evaluated owner.
+            # A pure object transform only changes how we project its local box.
+            item = update.id.original
+            if update.is_updated_geometry or isinstance(item, (bpy.types.Mesh, bpy.types.GeometryNodeTree)):
+                changed.add(item.session_uid)
+    except (AttributeError, ReferenceError, RuntimeError):
+        _bounds_cache.clear()
+        return
+    if changed:
+        for key, (_, dependencies) in list(_bounds_cache.items()):
+            if not changed.isdisjoint(dependencies):
+                del _bounds_cache[key]
+
+
+def _point_bounds(points):
+    if not points or any(not math.isfinite(x) for v in points for x in v):
+        return None
+    return extrema(points)
+
+
+def _mesh_bounds(mesh):
+    """Reduce each float32 axis in bulk. A native box can hide interior NaNs."""
+    if mesh is None or not mesh.vertices:
+        return None
+    coords = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    position = mesh.attributes.get('position')
+    if position is not None and position.domain == 'POINT' and position.data_type == 'FLOAT_VECTOR':
+        position.data.foreach_get('vector', coords)
+    else:
+        mesh.vertices.foreach_get('co', coords)
+    return tuple(Vector(tuple(float(reduce(coords[i::3])) for i in range(3)))
+                 for reduce in (np.min, np.max))
+
+
+def _other_components(geometry):
+    return any(getattr(geometry, name, None) is not None
+               for name in ('curves', 'pointcloud', 'volume', 'grease_pencil'))
+
+
+def _mesh_output_bounds(geometry, mesh_only):
+    """Return NotImplemented when a mesh box cannot reproduce geometry_points."""
+    if mesh_only:
+        return _mesh_bounds(geometry.mesh)
+    if _other_components(geometry):
+        return NotImplemented
+    cloud = geometry.instances_pointcloud()
+    if cloud is None:
+        return _mesh_bounds(geometry.mesh)
+
+    indices = cloud.attributes.get('.reference_index')
+    transforms = cloud.attributes.get('instance_transform')
+    if not indices or not transforms or len(indices.data) != len(transforms.data):
+        return NotImplemented
+    refs = geometry.instance_references()
+    shared = {}
+    endpoints = []
+    for index, transform in zip(indices.data, transforms.data):
+        i = index.value
+        matrix = transform.value
+        # mathutils matrix equality has a tolerance. Even a tiny rotation can
+        # change the extrema of a large mesh, so require an exact translation.
+        if (not 0 <= i < len(refs) or
+                tuple(matrix[0][:3]) != (1, 0, 0) or
+                tuple(matrix[1][:3]) != (0, 1, 0) or
+                tuple(matrix[2][:3]) != (0, 0, 1) or
+                tuple(matrix[3]) != (0, 0, 0, 1)):
+            return NotImplemented
+        if i not in shared:
+            ref = refs[i]
+            if _other_components(ref) or ref.instances_pointcloud() is not None:
+                return NotImplemented
+            shared[i] = _mesh_bounds(ref.mesh)
+        if shared[i] is not None:
+            endpoints.extend(matrix @ point for point in shared[i])
+    direct = _mesh_bounds(geometry.mesh)
+    if direct is not None:
+        endpoints.extend(direct)
+    return _point_bounds(endpoints)
+
+
+def _object_bounds(obj, evaluated, dg, source):
+    if obj.type != 'MESH' or source not in {'FINAL', 'MESH'}:
+        return _point_bounds(source_points(obj, dg, source))
+
+    key = (dg.as_pointer(), obj.session_uid, obj.data.session_uid, source)
+    if _bounds_cache is not None and key in _bounds_cache:
+        return _bounds_cache[key][0]
+
+    geometry = evaluated.evaluated_geometry()
+    bounds = _mesh_output_bounds(geometry, source == 'MESH')
+    if bounds is NotImplemented:
+        return _point_bounds(geometry_points(geometry))
+    if bounds is None or any(not math.isfinite(x) for point in bounds for x in point):
+        return None
+    if _bounds_cache is not None:
+        dependencies = {obj.session_uid, obj.data.session_uid}
+        dependencies.update(m.node_group.session_uid for m in obj.modifiers
+                            if m.type == 'NODES' and m.node_group is not None)
+        if len(_bounds_cache) >= _MAX_BOUNDS:
+            del _bounds_cache[next(iter(_bounds_cache))]
+        _bounds_cache[key] = (bounds, dependencies)
+    return bounds
+
+
 def snapshot(context,settings,edit_mesh=False):
     editing=edit_mesh and context.mode=='EDIT_MESH'
     if context.mode!='OBJECT' and not editing:return None
@@ -61,13 +186,13 @@ def snapshot(context,settings,edit_mesh=False):
         if editing:
             if o.type!='MESH' or not o.data.is_editmode:continue
             import bmesh
-            e=o;bb=[v.co.copy() for v in bmesh.from_edit_mesh(o.data).verts]
-            if not bb:continue
+            e=o
+            bounds=_point_bounds([v.co.copy() for v in bmesh.from_edit_mesh(o.data).verts])
         else:
-            e=o.evaluated_get(dg);bb=source_points(o,dg,getattr(settings,'measurement_source','FINAL'))
-            if not bb:continue
-        if any(not math.isfinite(x) for v in bb for x in v):continue
-        lo,hi=extrema(bb);matrix=e.matrix_world.copy();pts=[matrix@v for v in corners(lo,hi)]
+            e=o.evaluated_get(dg)
+            bounds=_object_bounds(o,e,dg,getattr(settings,'measurement_source','FINAL'))
+        if bounds is None:continue
+        lo,hi=bounds;matrix=e.matrix_world.copy();pts=[matrix@v for v in corners(lo,hi)]
         world.extend(pts);evaluated.append((o,lo,hi,matrix,pts))
     if not world:return None
     low,high=extrema(world);warning='Editable base mesh' if editing else ''

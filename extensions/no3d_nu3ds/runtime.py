@@ -86,13 +86,15 @@ def draw_elements(item,stage):
 
 
 @persistent
-def invalidate(*args):
+def invalidate(scene=None, depsgraph=None):
     global revision
     revision+=1
+    measure.invalidate_bounds(depsgraph)
 
 @persistent
 def reset(*args):
     global epoch
+    measure.invalidate_bounds()
     epoch+=1;peeks.clear();interactions.clear();suppressed.clear();cache.clear();edge_choices.clear();activity.clear();commands.clear()
     for wm in bpy.data.window_managers:
         if hasattr(wm,'nu3ds'):wm.nu3ds.sessions.clear()
@@ -418,6 +420,14 @@ def housekeeping():
     return .25
 
 
+def _measurement_handlers():
+    h = bpy.app.handlers
+    # Frame evaluation can publish geometry updates without a separate
+    # depsgraph_update_post. Undo and redo can replace IDs wholesale.
+    return ((h.depsgraph_update_post, invalidate), (h.frame_change_post, invalidate),
+            (h.undo_post, invalidate), (h.redo_post, invalidate), (h.load_pre, reset))
+
+
 def register():
     from . import attributes
     if not elements:
@@ -428,8 +438,9 @@ def register():
         register_element(Element('command_feedback',(),(),screen=command_label))
     if not handlers:
         handlers.extend([bpy.types.SpaceView3D.draw_handler_add(draw_world,(),'WINDOW','POST_VIEW'),bpy.types.SpaceView3D.draw_handler_add(draw_screen,(),'WINDOW','POST_PIXEL')])
-    if invalidate not in bpy.app.handlers.depsgraph_update_post:bpy.app.handlers.depsgraph_update_post.append(invalidate)
-    if reset not in bpy.app.handlers.load_pre:bpy.app.handlers.load_pre.append(reset)
+    for callbacks, fn in _measurement_handlers():
+        if fn not in callbacks:callbacks.append(fn)
+    measure.enable_bounds_cache(True)
     if not bpy.app.background and not bpy.app.timers.is_registered(housekeeping):bpy.app.timers.register(housekeeping,first_interval=.25)
     activity.register();commands.register()
 
@@ -440,7 +451,8 @@ def unregister():
     reset()
     for h in handlers:bpy.types.SpaceView3D.draw_handler_remove(h,'WINDOW')
     handlers.clear()
-    for lst,fn in [(bpy.app.handlers.depsgraph_update_post,invalidate),(bpy.app.handlers.load_pre,reset)]:
+    measure.enable_bounds_cache(False)
+    for lst,fn in _measurement_handlers():
         if fn in lst:lst.remove(fn)
     if bpy.app.timers.is_registered(housekeeping):bpy.app.timers.unregister(housekeeping)
     for path in fonts:blf.unload(path)

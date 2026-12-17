@@ -1,1 +1,2 @@
 - 2026-11-21 — No3d Keymaps implemented and tested with isolated Blender profiles. See keymap-profiles-report.md.
+- 2026-12-14 — Nu3ds measurement caching tested and activated locally in Blender 5.3. See nu3ds-bounds-report.md.
