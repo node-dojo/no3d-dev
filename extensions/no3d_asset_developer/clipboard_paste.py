@@ -374,10 +374,9 @@ class NO3D_OT_paste_clipboard_plane(Operator):
         stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
         target = _unique_path(save_dir, f"clipboard_paste_{stamp}", ".png")
 
-        # Write to a temp first, then move into place — avoids partial files
-        # if osascript fails halfway.
+        # Keep the atomic rename on one filesystem, even for external drives.
         with tempfile.NamedTemporaryFile(
-            prefix="no3d_clip_", suffix=".png", delete=False,
+            dir=save_dir, prefix=".no3d_clip_", suffix=".png", delete=False,
         ) as tmp:
             tmp_path = tmp.name
 
