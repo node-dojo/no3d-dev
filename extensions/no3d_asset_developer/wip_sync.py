@@ -26,7 +26,8 @@ import bpy
 from bpy.app.handlers import persistent
 
 from . import extraction_methods
-from . import library_roles
+from . import asset_archive, library_roles, node_versions
+from pathlib import Path
 from . import utils
 from .notes import note_manager
 
@@ -59,8 +60,21 @@ def _wm_get(name: str, default=None):
     return getattr(wm, name, default)
 
 
-def get_wip_folder() -> str:
+def get_file_wip_folder() -> str:
+    """A saved scene override never changes the profile's WIP destination."""
+    scene = getattr(bpy.context, "scene", None)
+    if scene is None or not getattr(scene, "no3d_wip_use_file_folder", False):
+        return ""
+    path = getattr(scene, "no3d_wip_file_folder", "") or ""
+    return bpy.path.abspath(path) if path else ""
+
+
+def configured_wip_folder() -> str:
     """Resolve the configured WIP folder, or '' if unset."""
+    scene = getattr(bpy.context, "scene", None)
+    if scene is not None and getattr(scene, "no3d_wip_use_file_folder", False):
+        # An enabled but empty override must not export into the global folder.
+        return get_file_wip_folder()
     path = _wm_get("no3d_wip_folder", "") or ""
     if not path:
         # Fall back to addon preferences if WM prop not yet seeded.
@@ -70,16 +84,40 @@ def get_wip_folder() -> str:
     return bpy.path.abspath(path) if path else ""
 
 
+def get_wip_folder() -> str:
+    """Effective folder for display; drawing the UI never creates directories."""
+    requested = configured_wip_folder()
+    if requested and node_versions.usable(requested):
+        return requested
+    return str(node_versions.default_root())
+
+
 def _is_auto_enabled(flag: str) -> bool:
     return bool(_wm_get(flag, True))
 
 
+def _syncable_assets():
+    """Export authoring IDs; linked IDs belong to their source libraries.
+
+    Linked and local IDs may share a name. Exporting both would overwrite the
+    same destination and can replace a local asset with a library reference.
+    """
+    assets = utils.get_all_visible_assets(None, "ALL")
+    return ([a for a in assets if a.library is None],
+            [a for a in assets if a.library is not None])
+
+
+def _linked_summary(assets):
+    return [{"name": a.name, "library": bpy.path.abspath(a.library.filepath)}
+            for a in assets]
+
+
 def _current_asset_names() -> set[str]:
-    return {a.name for a in utils.get_all_visible_assets(None, "ALL")}
+    return {a.name for a in _syncable_assets()[0]}
 
 
 def _asset_by_name(name: str):
-    for asset in utils.get_all_visible_assets(None, "ALL"):
+    for asset in _syncable_assets()[0]:
         if asset.name == name:
             return asset
     return None
@@ -126,10 +164,11 @@ def _source_mtime() -> float:
     return 0.0
 
 
-def _set_status(msg: str, count: int = 0) -> None:
+def _set_status(msg: str, count: int = 0, skipped=None) -> None:
     _last_sync_summary["count"] = count
     _last_sync_summary["ts"] = time.time()
     _last_sync_summary["msg"] = msg
+    _last_sync_summary["skipped"] = skipped or []
 
 
 def get_status() -> dict:
@@ -188,15 +227,43 @@ def sync_one(asset, wip_folder: str, prefs=None) -> tuple[bool, str]:
     Always overwrites .blend and thumbnail; preserves frontmatter and notes.
     Returns (ok, message).
     """
+    if node_versions.eligible(asset):
+        try:
+            root = None if wip_folder == get_wip_folder() else wip_folder
+            msg = node_versions.checkpoint(asset, root=root, automatic=True)
+            return msg.startswith('Synced to WIP'), msg
+        except Exception as exc:
+            return False, f"Node checkpoint failed: {exc}"
+    if wip_folder == str(node_versions.default_root()):
+        try:
+            node_versions.ensure_local()
+        except (ValueError, OSError) as exc:
+            return False, str(exc)
     if not wip_folder:
         return False, "WIP folder not set"
+    if asset is not None and asset.library is not None:
+        return False, "Linked asset belongs to its source library; sync a local authoring asset"
     try:
-        library_roles.require_wip(wip_folder)
+        if get_file_wip_folder() and os.path.realpath(wip_folder) == os.path.realpath(get_file_wip_folder()):
+            library_roles.require_file_wip(wip_folder)
+        else:
+            library_roles.require_wip(wip_folder)
     except ValueError as exc:
         return False, str(exc)
     if asset is None or not getattr(asset, "asset_data", None):
         return False, "Not an asset"
 
+    try:
+        with asset_archive.library_lock(wip_folder):
+            folder = node_versions.store.child(Path(wip_folder), asset.name)
+            if asset_archive.archived_to(folder):
+                return False, asset_archive.ARCHIVED
+            return _sync_legacy_asset(asset, wip_folder, prefs)
+    except (OSError, ValueError) as exc:
+        return False, str(exc)
+
+
+def _sync_legacy_asset(asset, wip_folder, prefs):
     method = _wm_get("no3d_extraction_method", "DATABLOCK_WRITE")
     source = bpy.data.filepath
     if method == "TEMPLATE_APPEND" and not source:
@@ -241,26 +308,43 @@ def sync_one(asset, wip_folder: str, prefs=None) -> tuple[bool, str]:
     return True, f"synced '{asset_name}'"
 
 
+def _sync_batch(assets, wip_folder, prefs):
+    """Publish success only after every exported asset listing is cleaned."""
+    prior_state = _load_state(wip_folder)
+    ok_count = 0
+    errors = []
+    try:
+        with asset_archive.library_lock(wip_folder), extraction_methods.batch_exports():
+            for asset in assets:
+                ok, msg = sync_one(asset, wip_folder, prefs)
+                if ok:
+                    ok_count += 1
+                elif msg == 'Earlier working copy' or msg.startswith(asset_archive.ARCHIVED):
+                    continue
+                else:
+                    errors.append(f"{asset.name}: {msg}")
+    except Exception as exc:
+        # Do not record raw, uncleaned files as successfully synced. The next
+        # save/manual retry must revisit them even if source time is unchanged.
+        _save_state(wip_folder, prior_state)
+        return 0, [f"{asset.name}: {exc}" for asset in assets]
+    return ok_count, errors
+
+
 def sync_all() -> tuple[int, int, list[str]]:
     """Sync every marked asset in the current file. Returns (ok, fail, errors)."""
     wip_folder = get_wip_folder()
     if not wip_folder:
         return 0, 0, ["WIP folder not set"]
 
-    assets = utils.get_all_visible_assets(None, "ALL")
+    assets, linked = _syncable_assets()
     prefs = _get_prefs_obj()
-    ok_count = 0
-    fail_count = 0
-    errors: list[str] = []
-    for asset in assets:
-        ok, msg = sync_one(asset, wip_folder, prefs)
-        if ok:
-            ok_count += 1
-        else:
-            fail_count += 1
-            errors.append(f"{asset.name}: {msg}")
+    ok_count, errors = _sync_batch(assets, wip_folder, prefs)
+    fail_count = len(errors)
 
-    _set_status(f"Sync All: {ok_count} ok, {fail_count} fail", ok_count)
+    suffix = f", {len(linked)} linked skipped" if linked else ""
+    _set_status(f"Sync All: {ok_count} ok, {fail_count} fail{suffix}",
+                ok_count, _linked_summary(linked))
     return ok_count, fail_count, errors
 
 
@@ -272,25 +356,27 @@ def sync_changed() -> tuple[int, list[str]]:
 
     state = _load_state(wip_folder)
     src_mtime = _source_mtime()
-    assets = utils.get_all_visible_assets(None, "ALL")
+    assets, linked = _syncable_assets()
     prefs = _get_prefs_obj()
 
-    synced = 0
-    errors: list[str] = []
+    changed = []
     for asset in assets:
+        if node_versions.eligible(asset):
+            changed.append(asset)
+            continue
         record = state.get("assets", {}).get(asset.name)
         last = record.get("source_mtime", 0.0) if record else 0.0
         # If never synced or source has advanced, re-sync.
         if last >= src_mtime > 0:
             continue
-        ok, msg = sync_one(asset, wip_folder, prefs)
-        if ok:
-            synced += 1
-        else:
-            errors.append(f"{asset.name}: {msg}")
+        changed.append(asset)
+
+    synced, errors = _sync_batch(changed, wip_folder, prefs)
 
     if synced:
-        _set_status(f"Save sync: {synced} updated", synced)
+        suffix = f", {len(linked)} linked skipped" if linked else ""
+        _set_status(f"Save sync: {synced} updated{suffix}",
+                    synced, _linked_summary(linked))
     return synced, errors
 
 
@@ -303,8 +389,18 @@ def rename_folder(old_name: str, new_name: str) -> bool:
     wip_folder = get_wip_folder()
     if not wip_folder:
         return False
+    with asset_archive.library_lock(wip_folder):
+        return _rename_folder(wip_folder, old_name, new_name)
+
+
+def _rename_folder(wip_folder, old_name, new_name):
+    dest = node_versions.store.child(Path(wip_folder), new_name)
+    if asset_archive.archived_to(dest):
+        return False
     old_dir = os.path.join(wip_folder, old_name)
     new_dir = os.path.join(wip_folder, new_name)
+    if os.path.isfile(os.path.join(old_dir, node_versions.store.MANIFEST)):
+        return False
     if not os.path.isdir(old_dir):
         return False
     if os.path.exists(new_dir):
@@ -369,7 +465,8 @@ def _diff_and_react() -> None:
         old_name = next(iter(removed))
         new_name = next(iter(added))
         if _is_auto_enabled("no3d_wip_auto_rename"):
-            if rename_folder(old_name, new_name):
+            if (not node_versions.eligible(_asset_by_name(new_name))
+                    and rename_folder(old_name, new_name)):
                 _set_status(f"Renamed '{old_name}' -> '{new_name}'", 1)
                 _last_asset_names = current
                 return
@@ -402,6 +499,7 @@ def _diff_and_react() -> None:
 def _on_depsgraph_update(scene, depsgraph):
     """Cheap debounced check: only diff once per DEBOUNCE_SECONDS."""
     global _last_depsgraph_tick
+    node_versions.note_updates(depsgraph)
     now = time.time()
     if now - _last_depsgraph_tick < DEBOUNCE_SECONDS:
         return
@@ -428,6 +526,7 @@ def _on_load_post(_dummy):
     """Reset the asset-name snapshot so it re-seeds on the next depsgraph tick."""
     global _last_asset_names
     _last_asset_names = None
+    node_versions.reset()
 
 
 # ---------------------------------------------------------------------------
@@ -435,12 +534,24 @@ def _on_load_post(_dummy):
 # ---------------------------------------------------------------------------
 
 def register():
+    bpy.types.Scene.no3d_wip_use_file_folder = bpy.props.BoolProperty(
+        name="Use File Destination",
+        description="Save this file's auto-sync destination separately from the profile default",
+        default=False,
+    )
+    bpy.types.Scene.no3d_wip_file_folder = bpy.props.StringProperty(
+        name="File Destination", subtype='DIR_PATH', default="",
+        options={'PATH_SUPPORTS_BLEND_RELATIVE'},
+        description="Authoring library for assets in this file; saved with the scene",
+    )
     # Snapshot is seeded lazily on the first depsgraph tick; bpy.data is
     # restricted here.
     global _last_asset_names
     _last_asset_names = None
 
     handlers = bpy.app.handlers
+    if not bpy.app.timers.is_registered(node_versions.tick):
+        bpy.app.timers.register(node_versions.tick, first_interval=2, persistent=True)
     if _on_depsgraph_update not in handlers.depsgraph_update_post:
         handlers.depsgraph_update_post.append(_on_depsgraph_update)
     if _on_save_post not in handlers.save_post:
@@ -450,6 +561,9 @@ def register():
 
 
 def unregister():
+    if bpy.app.timers.is_registered(node_versions.tick):
+        bpy.app.timers.unregister(node_versions.tick)
+    node_versions.reset()
     handlers = bpy.app.handlers
     for handler_list, fn in (
         (handlers.depsgraph_update_post, _on_depsgraph_update),
@@ -460,3 +574,6 @@ def unregister():
             handler_list.remove(fn)
         except ValueError:
             pass
+    for name in ("no3d_wip_use_file_folder", "no3d_wip_file_folder"):
+        if hasattr(bpy.types.Scene, name):
+            delattr(bpy.types.Scene, name)

@@ -10,6 +10,7 @@ Object mode: aligns selected object origins along the resolved axis.
 Self-contained: depends only on bpy/bmesh. Exposes CLASSES plus
 register_keymap()/unregister_keymap() hooks called by __init__.
 """
+from .. import shortcut_operators
 
 import math
 
@@ -488,21 +489,21 @@ class NO3D_WIP_MT_view_align_pie(Menu):
         pie = self.layout.menu_pie()
         # Pie slot order: W, E, S, N, NW, NE, SW, SE
         west = pie.column(align=True)
-        west.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Left").direction = ids.DIR_LEFT
-        west.operator(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME, text="Align Left Edges").direction = ids.DIR_LEFT
+        west.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Left").direction = ids.DIR_LEFT
+        west.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME), text="Align Left Edges").direction = ids.DIR_LEFT
         east = pie.column(align=True)
-        east.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Right").direction = ids.DIR_RIGHT
-        east.operator(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME, text="Align Right Edges").direction = ids.DIR_RIGHT
+        east.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Right").direction = ids.DIR_RIGHT
+        east.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME), text="Align Right Edges").direction = ids.DIR_RIGHT
         south = pie.column(align=True)
-        south.operator(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME, text="Align Bottom Edges").direction = ids.DIR_BOTTOM
-        south.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Bottom").direction = ids.DIR_BOTTOM
+        south.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME), text="Align Bottom Edges").direction = ids.DIR_BOTTOM
+        south.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Bottom").direction = ids.DIR_BOTTOM
         north = pie.column(align=True)
-        north.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Top").direction = ids.DIR_TOP
-        north.operator(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME, text="Align Top Edges").direction = ids.DIR_TOP
-        pie.operator(ids.VIEW_DISTRIBUTE_OT_IDNAME, text="Distribute", icon="ALIGN_JUSTIFY")  # NW
+        north.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Top").direction = ids.DIR_TOP
+        north.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_BOUNDS_OT_IDNAME), text="Align Top Edges").direction = ids.DIR_TOP
+        pie.operator(shortcut_operators.operator_id(ids.VIEW_DISTRIBUTE_OT_IDNAME), text="Distribute", icon="ALIGN_JUSTIFY")  # NW
         pie.separator()  # NE
         pie.separator()  # SW
-        pie.operator(ids.VIEW_ALIGN_OT_IDNAME, text="Origin Center").direction = ids.DIR_CENTER  # SE
+        pie.operator(shortcut_operators.operator_id(ids.VIEW_ALIGN_OT_IDNAME), text="Origin Center").direction = ids.DIR_CENTER  # SE
 
 
 CLASSES = (

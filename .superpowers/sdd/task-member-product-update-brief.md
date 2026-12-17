@@ -1,0 +1,2 @@
+# Update Existing Member Product
+Bind a selected, versioned node asset to one existing active member listing. Prepare its original delivery shape, verified dependencies and matching thumbnail in a local staged package. Preserve the working scene, member identity, pricing and history. Exercise staging with the Dojo Support Bracket, review using the configured publisher, and reserve final publication for Joe.

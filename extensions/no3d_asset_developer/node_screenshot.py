@@ -1,20 +1,12 @@
-"""
-Node-editor screenshot operators.
-
-Captures the node editor with a chroma-keyable magenta background, despills
-the result to alpha, saves a transparent PNG, and copies the image to the
-system clipboard.
-
-Two operators:
-- no3d.node_screenshot_visible: capture the whole visible node area
-- no3d.node_screenshot_region:  modal drag-rect, capture that region
-"""
+"""Transparent Node Editor screenshots and square asset thumbnails."""
 
 import datetime
 import logging
+import math
 import os
 import subprocess
 import sys
+import tempfile
 
 import bpy
 import gpu
@@ -22,7 +14,12 @@ import numpy as np
 from bpy.types import Operator
 from gpu_extras.batch import batch_for_shader
 
+from . import capture_thumbnail
+
 log = logging.getLogger(__name__)
+
+DEFAULT_MARGIN_PERCENT = 3.0
+DEFAULT_RESOLUTION = 512
 
 # Two key colors, picked to be far apart in RGB so background pixels
 # always change between shots while node pixels stay identical.
@@ -45,6 +42,8 @@ def _resolve_output_dir(context) -> str:
     if addon and hasattr(addon, "preferences"):
         pref_path = (addon.preferences.node_screenshot_path or "").strip()
     if pref_path:
+        if pref_path.startswith("//") and not bpy.data.filepath:
+            return os.path.join(os.path.expanduser("~/Downloads"), pref_path[2:])
         return bpy.path.abspath(pref_path)
     blend = bpy.data.filepath
     if blend:
@@ -109,7 +108,7 @@ def _read_png_to_array(filepath: str) -> np.ndarray:
         bpy.data.images.remove(img)
 
 
-def _write_array_to_png(arr: np.ndarray, filepath: str):
+def _write_array_to_png(arr: np.ndarray, filepath: str, *, display_rgb=False):
     """Write a (H, W, 4) float RGBA array (0..1) as PNG via Blender."""
     h, w, _ = arr.shape
     img = bpy.data.images.new(
@@ -119,12 +118,13 @@ def _write_array_to_png(arr: np.ndarray, filepath: str):
         alpha=True,
     )
     try:
-        # Blender wants bottom-up rows
-        flipped = np.flipud(arr).astype(np.float32)
-        img.pixels = flipped.ravel().tolist()
+        img.alpha_mode = 'STRAIGHT'
+        if display_rgb:
+            # UI framebuffer bytes are already display encoded.
+            img.colorspace_settings.name = 'Non-Color'
         img.filepath_raw = filepath
         img.file_format = 'PNG'
-        img.alpha_mode = 'STRAIGHT'
+        img.pixels.foreach_set(np.ascontiguousarray(arr[::-1], dtype=np.float32).ravel())
         img.save()
     finally:
         bpy.data.images.remove(img)
@@ -211,11 +211,11 @@ def _hide_node_chrome(node_area):
         "show_region_header": getattr(space, "show_region_header", None),
         "show_region_toolbar": getattr(space, "show_region_toolbar", None),
     }
-    if state["show_region_ui"] is not None:
+    if state["show_region_ui"]:
         space.show_region_ui = False
-    if state["show_region_header"] is not None:
+    if state["show_region_header"]:
         space.show_region_header = False
-    if state["show_region_toolbar"] is not None:
+    if state["show_region_toolbar"]:
         space.show_region_toolbar = False
     return state
 
@@ -223,7 +223,7 @@ def _hide_node_chrome(node_area):
 def _restore_node_chrome(node_area, state: dict):
     space = node_area.spaces.active
     for k, v in state.items():
-        if v is not None:
+        if v is not None and getattr(space, k) != v:
             try:
                 setattr(space, k, v)
             except Exception:
@@ -243,35 +243,11 @@ def _force_redraw(window, area):
 # Core capture flow (shared by visible + region)
 # ---------------------------------------------------------------------------
 
-def _capture_and_process(
-    context,
-    crop_xywh: tuple,  # in window pixels, top-left origin (PIL convention)
-    out_dir: str,
-    node_tree_name: str,
-):
-    """Full pipeline using two-shot difference matte.
-
-    Takes two screenshots with different background fill colors, then keys
-    out any pixel that changed between shots. Eliminates false-positive
-    transparency on legitimately blue/magenta nodes.
-
-    crop_xywh is (x, y, w, h) in WINDOW pixels (top-left origin).
-    Returns (final_path, message).
-    """
-    os.makedirs(out_dir, exist_ok=True)
-    filename = _build_filename(node_tree_name or "node_screenshot")
-    final_path = os.path.join(out_dir, filename)
-
-    raw_a = os.path.join(out_dir, f".{filename}.shot_a.tmp.png")
-    raw_b = os.path.join(out_dir, f".{filename}.shot_b.tmp.png")
-
+def _capture_pixels(context, node_area, crop_xywh, scratch):
+    """Key the dragged editor's crop in window pixels, with a top-left origin."""
+    raw_a = os.path.join(scratch, "a.png")
+    raw_b = os.path.join(scratch, "b.png")
     window = context.window
-    node_area = next(
-        (a for a in window.screen.areas if a.type == 'NODE_EDITOR'),
-        None,
-    )
-    if node_area is None:
-        raise RuntimeError("No Node Editor area found in this window.")
 
     theme_backup = _backup_theme(context)
     chrome_backup = _hide_node_chrome(node_area)
@@ -317,14 +293,171 @@ def _capture_and_process(
 
     crop_a = shot_a[sy:sy + sh, sx:sx + sw, :]
     crop_b = shot_b[sy:sy + sh, sx:sx + sw, :]
-    keyed = _difference_matte(crop_a, crop_b)
-    _write_array_to_png(keyed, final_path)
+    return _difference_matte(crop_a, crop_b)
 
-    for p in (raw_a, raw_b):
+
+def _composite_node_passes(black, white):
+    """Recover straight RGBA from two RGB draws in the editor's blend space."""
+    # On black we get foreground * alpha. White adds exactly 1 - alpha.
+    # Unlike a threshold, this keeps antialiasing, shadows and translucent links.
+    rgb = black.astype(np.float32)
+    alpha = 1.0 - (white.astype(np.float32) - rgb).mean(axis=2, keepdims=True) / 255.0
+    np.clip(alpha, 0.0, 1.0, out=alpha)
+    rgb /= np.maximum(255.0 * alpha, 1.0)
+    np.clip(rgb, 0.0, 1.0, out=rgb)
+    return np.concatenate((rgb, alpha), axis=2)
+
+
+def _render_node_thumbnail(context, area, rect):
+    """Render only the chosen Node Editor, before sidebars and window overlays."""
+    region = next(r for r in area.regions if r.type == 'WINDOW')
+    x, top, width, height = rect
+    left = x - region.x
+    bottom = context.window.height - top - height - region.y
+    passes = []
+    errors = []
+
+    def clear_canvas():
+        if bpy.context.area != area or len(passes) >= 2:
+            return
         try:
-            os.remove(p)
-        except OSError:
-            pass
+            value = float(len(passes))
+            gpu.state.active_framebuffer_get().clear(color=(value, value, value, 1.0))
+        except Exception as exc:
+            errors.append(exc)
+
+    def read_canvas():
+        if bpy.context.area != area or len(passes) >= 2:
+            return
+        try:
+            x0, y0, w, h = gpu.state.viewport_get()
+            sx, sy = w / region.width, h / region.height
+            px, py = x0 + round(left * sx), y0 + round(bottom * sy)
+            pw, ph = round(width * sx), round(height * sy)
+            fb = gpu.state.active_framebuffer_get()
+            buf = fb.read_color(px, py, pw, ph, 4, 0, 'UBYTE')
+            pixels = np.frombuffer(buf, dtype=np.uint8).reshape(ph, pw, 4)
+            passes.append(pixels[::-1, :, :3].copy())
+        except Exception as exc:
+            errors.append(exc)
+
+    theme = context.preferences.themes[0].node_editor
+    space = area.spaces.active
+    overlay = space.overlay
+    backdrop = space.tree_type == 'CompositorNodeTree' and space.show_backdrop
+    grid, path = theme.grid_levels, overlay.show_context_path
+    handlers = []
+    try:
+        theme.grid_levels = 0
+        overlay.show_context_path = False
+        if backdrop:
+            space.show_backdrop = False
+        for fn, stage in ((clear_canvas, 'PRE_VIEW'), (read_canvas, 'POST_VIEW')):
+            handlers.append(bpy.types.SpaceNodeEditor.draw_handler_add(fn, (), 'WINDOW', stage))
+        # Draw without swapping the user's window to the black or white pass.
+        for _ in range(2):
+            area.tag_redraw()
+            bpy.ops.wm.redraw_timer(type='DRAW_WIN', iterations=1)
+    finally:
+        for handler in handlers:
+            bpy.types.SpaceNodeEditor.draw_handler_remove(handler, 'WINDOW')
+        theme.grid_levels = grid
+        overlay.show_context_path = path
+        if backdrop:
+            space.show_backdrop = True
+        area.tag_redraw()
+    if errors:
+        raise errors[0]
+    if len(passes) != 2:
+        raise RuntimeError("Node Editor did not draw both thumbnail passes")
+    return _composite_node_passes(*passes)
+
+
+def node_render_settings(context):
+    """Return the inset fraction and PNG side length for all square node captures."""
+    addon = context.preferences.addons.get(__package__)
+    if addon:
+        prefs = addon.preferences
+        return prefs.node_render_margin / 100.0, prefs.node_render_resolution
+    return DEFAULT_MARGIN_PERCENT / 100.0, DEFAULT_RESOLUTION
+
+
+def _sample_axis(pixels, center, span, size):
+    """Resample the first axis, treating pixels outside the canvas as transparent."""
+    step = span / size
+    # Integrate the full pixel footprint when reducing to keep thin wires.
+    # A one-pixel footprint gives linear interpolation when enlarging.
+    width = max(step, 1.0)
+    result = np.zeros((size, *pixels.shape[1:]), dtype=np.float32)
+    for i in range(size):
+        mid = center + (i + 0.5 - size / 2) * step
+        lo, hi = mid - width / 2, mid + width / 2
+        start = max(0, math.floor(lo))
+        end = min(len(pixels), math.ceil(hi))
+        if start >= end:
+            continue
+        indices = np.arange(start, end)
+        coverage = np.minimum(indices + 1, hi) - np.maximum(indices, lo)
+        weights = (coverage / width).astype(np.float32)
+        np.einsum('i,ijk->jk', weights, pixels[start:end], out=result[i])
+    return result
+
+
+def _render_square(pixels, size, *, center=None, side=None):
+    """Sample a square directly into the output without allocating padded borders."""
+    h, w = pixels.shape[:2]
+    if center is None:
+        if h == w == size:
+            return pixels
+        center = (w / 2, h / 2)
+        side = max(h, w)
+    # Filter premultiplied color to keep transparent edges free of dark halos.
+    source = pixels.copy()
+    source[:, :, :3] *= source[:, :, 3:]
+    rows = _sample_axis(source, center[1], side, size)
+    square = _sample_axis(rows.swapaxes(0, 1), center[0], side, size).swapaxes(0, 1)
+    rgb, alpha = square[:, :, :3], square[:, :, 3:]
+    np.divide(rgb, alpha, out=rgb, where=alpha > 0)
+    return square
+
+
+def save_thumbnail(context, asset, pixels):
+    final_path, asset_path = capture_thumbnail.thumbnail_paths(asset)
+    os.makedirs(os.path.dirname(final_path), exist_ok=True)
+    _write_array_to_png(pixels, final_path, display_rgb=True)
+    if not asset.asset_data:
+        asset_path = final_path
+    msg = capture_thumbnail.apply_thumbnail(context, asset, final_path, asset_path)
+    if context.scene.no3d_thumbnail_clipboard and not _copy_image_to_clipboard(final_path):
+        msg += " — clipboard copy unavailable"
+    return msg
+
+
+def _capture_and_process(context, node_area, crop_xywh, *, asset=None, thumbnail=False):
+    if asset is not None or thumbnail:
+        # The drawn square is the final composition. The margin is a guide only.
+        _, resolution = node_render_settings(context)
+        pixels = _render_node_thumbnail(context, node_area, crop_xywh)
+        pixels = _render_square(pixels, resolution)
+        if asset is not None:
+            return save_thumbnail(context, asset, pixels)
+        tree = node_area.spaces.active.edit_tree
+        return save_screenshot(context, tree.name if tree else "node_tree", pixels, display_rgb=True)
+
+    tree = node_area.spaces.active.node_tree
+    with tempfile.TemporaryDirectory(prefix="no3d-node-") as scratch:
+        pixels = _capture_pixels(context, node_area, crop_xywh, scratch)
+    return save_screenshot(context, tree.name if tree else "node_tree", pixels)
+
+
+def save_screenshot(context, name, pixels, *, display_rgb=False):
+    """Write a standalone PNG without assigning or exporting an asset preview."""
+    final_path = os.path.join(_resolve_output_dir(context), _build_filename(name))
+    os.makedirs(os.path.dirname(final_path), exist_ok=True)
+    if os.path.exists(final_path):
+        stem, ext = os.path.splitext(final_path)
+        final_path = f"{stem}_{datetime.datetime.now():%f}{ext}"
+    _write_array_to_png(pixels, final_path, display_rgb=display_rgb)
 
     clip_ok = _copy_image_to_clipboard(final_path)
     if clip_ok:
@@ -332,7 +465,7 @@ def _capture_and_process(
     else:
         msg = f"Node screenshot saved to {final_path} — clipboard copy unavailable"
     print(f"[no3d_asset_developer] {msg}")
-    return final_path, msg
+    return msg
 
 
 # ---------------------------------------------------------------------------
@@ -355,8 +488,6 @@ class NO3D_OT_node_screenshot_visible(Operator):
 
     def execute(self, context):
         node_area = context.area
-        space = node_area.spaces.active
-        tree_name = getattr(space.node_tree, "name", "node_tree") if space.node_tree else "node_tree"
 
         # Window pixel rect of the area, top-left origin
         # Blender area.y is bottom-up; convert.
@@ -366,11 +497,8 @@ class NO3D_OT_node_screenshot_visible(Operator):
         w = node_area.width
         h = node_area.height
 
-        out_dir = _resolve_output_dir(context)
         try:
-            path, msg = _capture_and_process(
-                context, (x, y_top, w, h), out_dir, tree_name,
-            )
+            msg = _capture_and_process(context, node_area, (x, y_top, w, h))
         except Exception as exc:
             log.exception("Node screenshot failed")
             self.report({'ERROR'}, f"Screenshot failed: {exc}")
@@ -393,24 +521,55 @@ class _RegionCaptureBase(Operator):
     def poll(cls, context):
         return context.area is not None and context.area.type == 'NODE_EDITOR'
 
+    def _capture_target(self, context):
+        return None
+
     def invoke(self, context, event):
+        self._asset = self._capture_target(context)
         self._area = context.area
+        hint = self.HINT
+        if context.area.ui_type == 'ASSETS':
+            # Pin this browser's selection before the cursor moves into a graph.
+            self._asset = getattr(getattr(context, 'asset', None), 'local_id', None)
+            if self._asset is None or not self._asset.asset_data or self._asset.library:
+                self.report({'ERROR'}, "Select a local, editable asset for its thumbnail")
+                return {'CANCELLED'}
+            if not any(a.type == 'NODE_EDITOR' for a in context.screen.areas):
+                self.report({'WARNING'}, "Open a Node Editor in this window to draw the thumbnail")
+                return {'CANCELLED'}
+            self._area = None
+            hint = f"Drag a square in a Node Editor for {self._asset.name} — ESC to cancel"
         self._dragging = False
         self._start = None      # (rx, ry) in REGION px (bottom-up)
         self._end = None
         self._draw_handler = None
         self._panning = False    # spacebar held — translate marquee
         self._pan_anchor = None  # mouse pos when panning began
-        region = next(r for r in self._area.regions if r.type == 'WINDOW')
-        self._region = region
-        self._draw_handler = bpy.types.SpaceNodeEditor.draw_handler_add(
-            self._draw_marquee, (context,), 'WINDOW', 'POST_PIXEL',
-        )
         context.window_manager.modal_handler_add(self)
-        context.area.tag_redraw()
         context.window.cursor_modal_set('CROSSHAIR')
-        self.report({'INFO'}, self.HINT)
+        self.report({'INFO'}, hint)
         return {'RUNNING_MODAL'}
+
+    def _begin_drag(self, context, event):
+        for area in context.screen.areas:
+            if area.type != 'NODE_EDITOR' or (self._area and area != self._area):
+                continue
+            region = next((r for r in area.regions if r.type == 'WINDOW'), None)
+            if region is None or not (
+                region.x <= event.mouse_x < region.x + region.width and
+                region.y <= event.mouse_y < region.y + region.height
+            ):
+                continue
+            self._area, self._region = area, region
+            self._start = self._end = self._mouse_in_region(event)
+            self._dragging = True
+            self._draw_handler = bpy.types.SpaceNodeEditor.draw_handler_add(
+                self._draw_marquee, (context,), 'WINDOW', 'POST_PIXEL',
+            )
+            return
+
+    def cancel(self, context):
+        self._cleanup(context)
 
     def _cleanup(self, context):
         if self._draw_handler is not None:
@@ -465,10 +624,8 @@ class _RegionCaptureBase(Operator):
             return {'RUNNING_MODAL'}
 
         if event.type == 'LEFTMOUSE':
-            if event.value == 'PRESS':
-                self._start = self._mouse_in_region(event)
-                self._end = self._start
-                self._dragging = True
+            if event.value == 'PRESS' and not self._dragging:
+                self._begin_drag(context, event)
                 return {'RUNNING_MODAL'}
             if event.value == 'RELEASE' and self._dragging:
                 self._end = self._mouse_in_region(event)
@@ -479,16 +636,12 @@ class _RegionCaptureBase(Operator):
                     self.report({'INFO'}, "Region too small — cancelled")
                     return {'CANCELLED'}
 
-                space = self._area.spaces.active
-                tree_name = (
-                    getattr(space.node_tree, "name", "node_tree")
-                    if space.node_tree else "node_tree"
-                )
-                out_dir = _resolve_output_dir(context)
                 try:
-                    path, msg = _capture_and_process(
-                        context, rect, out_dir, tree_name,
-                    )
+                    # Writing a PNG refreshes the Asset Browser's file list. Stay
+                    # in the chosen editor until the pinned ID has its preview.
+                    with context.temp_override(area=self._area, region=self._region):
+                        msg = _capture_and_process(context, self._area, rect,
+                                                   asset=self._asset, thumbnail=self.SQUARE_LOCK)
                 except Exception as exc:
                     log.exception("Region capture failed")
                     self.report({'ERROR'}, f"Capture failed: {exc}")
@@ -520,6 +673,12 @@ class _RegionCaptureBase(Operator):
         side = max(abs(dx), abs(dy))
         sx = 1 if dx >= 0 else -1
         sy = 1 if dy >= 0 else -1
+        if self.SQUARE_LOCK:
+            # Keep the preview and readback inside this canvas, even when panning.
+            w, h = self._region.width, self._region.height
+            side = min(side, w, h)
+            ax = min(max(ax, 0), w - side) if sx > 0 else min(max(ax, side), w)
+            ay = min(max(ay, 0), h - side) if sy > 0 else min(max(ay, side), h)
         return ax, ay, ax + sx * side, ay + sy * side
 
     def _region_rect_window_px(self, context):
@@ -543,14 +702,8 @@ class _RegionCaptureBase(Operator):
         )
         return (int(win_x), int(win_y_topdown), int(rw), int(rh))
 
-    def _get_margin(self, context):
-        addon = context.preferences.addons.get(__package__)
-        if addon and hasattr(addon, "preferences"):
-            return float(addon.preferences.thumbnail_margin)
-        return 0.25
-
     def _draw_marquee(self, context):
-        if not self._dragging:
+        if not self._dragging or bpy.context.area != self._area:
             return
         corners = self._square_corners_region()
         if corners is None:
@@ -580,7 +733,7 @@ class _RegionCaptureBase(Operator):
         outline_batch.draw(shader)
 
         if self.SHOW_GUIDES:
-            margin = self._get_margin(context)
+            margin, _ = node_render_settings(context)
             side = hi_x - lo_x  # square: w == h
             inset = side * margin
             ix0 = lo_x + inset
@@ -629,8 +782,13 @@ class NO3D_OT_node_screenshot_thumbnail(_RegionCaptureBase):
     bl_label = "Capture Thumbnail"
     bl_description = (
         "Drag a square region with center and margin guides. "
-        "Margin is set in preferences. ESC cancels"
+        "From the Asset Browser, replace the selected preview with the transparent capture. ESC cancels"
     )
+
+    @classmethod
+    def poll(cls, context):
+        area = context.area
+        return area is not None and (area.type == 'NODE_EDITOR' or area.ui_type == 'ASSETS')
 
     SQUARE_LOCK = True
     SHOW_GUIDES = True

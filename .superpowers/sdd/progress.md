@@ -1,7 +1,14 @@
 - 2026-11-21 — No3d Keymaps implemented and tested with isolated Blender profiles. See keymap-profiles-report.md.
+- 2026-12-08 — Asset Manager v3.5 Beta built and tested in the requested bracket scene. The v3 rollback installer passed a full package switch. See [verification report](task-asset-versions-report.md).
+- 2026-12-08 — Archive Asset installed in v3.5 Beta 2 and verified with a real Asset Browser selection and a disposable bracket package. See [archive verification](task-archive-asset-report.md).
+- 2026-12-08 — Asset Manager v3.5 Beta 3 groups automatic history while keeping current node assets synced. See [cadence verification](task-history-cadence-report.md).
+- 2026-12-08 — Beta 4 staged the Dojo Support Bracket update from Blender and passed isolated member delivery and thumbnail verification. See [member update verification](task-member-product-update-report.md).
 - 2026-12-14 — Modeling 1.0.15 adds explicit Boolean creation and reversible Boolean/Float type controls. See task-attribute-types-report.md.
 - 2026-12-14 — Nu3ds measurement caching tested and activated locally in Blender 5.3. See nu3ds-bounds-report.md.
 - 2026-12-15 — Installed Modeling 1.0.16 and Nu3ds 0.6.6 on Studio. Native Split Compass and temporary value display passed both Blender checks. See task-split-compass-report.md.
+- 2026-12-15 — Added Create Assets, the matching pie and transparent Node Editor captures to Asset Manager 3.5.1 beta 5. See [thumbnail comparison and verification](task-node-thumbnail-report.md).
+- 2026-12-15 — Added Capture Selected Nodes to the Node Editor context menu in Asset Manager 3.5.2 beta 6. See [selection capture verification](task-selected-node-capture-report.md).
+- 2026-12-15 — Added independent node margin and resolution preferences in Asset Manager 3.5.3 beta 7. See [node render settings and verification](task-node-render-preferences-report.md).
 - 2026-12-16 · [Node tools](node-tools-report.md) · Modeling 1.0.20 installed locally for Studio 5.2 and 5.3.
 - 2026-12-16 — NO3D Command Center 0.1.0 installed locally for optional enablement. Background restart checks passed on 5.2.1 and 5.3.0. See command-center-report.md.
 - 2026-12-16 — Command Center 0.1.1 context icon toggles tested and installed locally. See command-contexts-report.md.
@@ -10,3 +17,4 @@
 - 2026-12-16. Investigating the underlying MacBook-Keymap preset and reproducing duplication with isolated native Blender export and import.
 - 2026-12-16. Cleaned and verified the active 5.3 preset and Study Captures. See command-keymap-report.md for the export reproduction, coverage and remaining dual add-on registration.
 - 2026-12-16 — QuasiDraw local build and verification. See quasidraw-report.md.
+- 2026-12-16 — Asset Manager 3.5.8 beta 12 captures automatic group previews with the datablock selector hidden. See [verification](task-clean-thumbnail-report.md).

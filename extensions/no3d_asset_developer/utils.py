@@ -5,6 +5,9 @@ Frontmatter generation, thumbnail export, asset querying, dependency scanning.
 """
 
 import json
+import hashlib
+import array
+import shutil
 import logging
 import os
 import re
@@ -356,7 +359,7 @@ def _build_frontmatter_string(fm: dict) -> str:
     return "\n".join(lines)
 
 
-def generate_asset_frontmatter(asset, target_dir: str, prefs=None, overwrite: bool = False) -> str | None:
+def generate_asset_frontmatter(asset, target_dir: str, prefs=None, overwrite: bool = False, *, folder_name=None) -> str | None:
     """Write ``desc_{AssetName}.md`` with YAML frontmatter.
 
     * If ``{Name}.json`` exists in *target_dir*, seed from it.
@@ -365,7 +368,7 @@ def generate_asset_frontmatter(asset, target_dir: str, prefs=None, overwrite: bo
 
     Returns the written file path, or ``None`` on error.
     """
-    asset_name = getattr(asset, "name", "asset")
+    asset_name = folder_name or getattr(asset, "name", "asset")
 
     # Target folder is target_dir/asset_name
     asset_folder = os.path.join(target_dir, asset_name)
@@ -487,9 +490,19 @@ def generate_asset_frontmatter(asset, target_dir: str, prefs=None, overwrite: bo
 # Thumbnail export (retained from v1, cleaned up)
 # ---------------------------------------------------------------------------
 
-def export_asset_thumbnail(asset, target_dir: str, overwrite: bool = True) -> str | None:
+def thumbnail_preview_signature(asset):
+    """Tie a high-resolution capture to the preview it actually represents."""
+    preview = asset.preview
+    if not preview or not preview.image_size[0]:
+        return ''
+    size = tuple(preview.image_size)
+    pixels = array.array('f', preview.image_pixels_float).tobytes()
+    return hashlib.sha256(str(size).encode() + pixels).hexdigest()
+
+
+def export_asset_thumbnail(asset, target_dir: str, overwrite: bool = True, *, folder_name=None) -> str | None:
     """Export asset thumbnail as a PNG to ``target_dir/{asset_name}/icon_{asset_name}.png``."""
-    asset_name = getattr(asset, "name", "asset")
+    asset_name = folder_name or getattr(asset, "name", "asset")
     asset_folder = os.path.join(target_dir, asset_name)
     os.makedirs(asset_folder, exist_ok=True)
     thumbnail_path = os.path.join(asset_folder, f"icon_{asset_name}.png")
@@ -511,6 +524,20 @@ def export_asset_thumbnail(asset, target_dir: str, overwrite: bool = True) -> st
     if not preview or preview.image_size[0] == 0:
         log.warning("No preview image for '%s' — skipping thumbnail", asset_name)
         return None
+
+    # WIP save/export must not replace a full-resolution capture with Blender's
+    # smaller preview buffer. A changed/replaced preview invalidates this link.
+    source = asset.get('no3d_capture_thumbnail_path', '')
+    signature = asset.get('no3d_capture_thumbnail_signature', '')
+    if source and signature and signature == thumbnail_preview_signature(asset):
+        source = bpy.path.abspath(source, library=asset.library)
+        if os.path.isfile(source):
+            try:
+                if os.path.realpath(source) != os.path.realpath(thumbnail_path):
+                    shutil.copy2(source, thumbnail_path)
+                return thumbnail_path
+            except OSError as exc:
+                log.warning('Could not copy full-resolution thumbnail: %s', exc)
 
     pixels = list(preview.image_pixels_float)
     if not pixels:

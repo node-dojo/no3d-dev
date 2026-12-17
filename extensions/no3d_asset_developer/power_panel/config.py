@@ -65,17 +65,17 @@ PANEL_ROUTES = {
     "NO3D_PT_stowaway_inspector": Route("NO3D Dev", 30),
     "NO3D_PT_dev_notes": Route("NO3D Dev", 40),
     "NO3D_WIP_PT_feature_wip_tools": Route("NO3D Dev", 50, True),
-    "NO3D_CAD_PT_wip": Route("NO3D Dev", 60),
+    "NO3D_CAD_PT_wip": Route("Modeling", 10),
     "NO3D_WIP_PT_toolbox": Route("NO3D Create", 10),
     "NO3D_WIP_PT_feature_view_align": Route("NO3D Create", 20),
     "NO3D_PT_paste_clipboard": Route("NO3D Create", 30),
     "NO3D_PT_aspect_overlay": Route("NO3D Create", 40),
     "VIEW3D_PT_make_mesh_camera_3d": Route("NO3D Capture", 40),
     "VIEW3D_PT_make_mesh_camera_2d": Route("NO3D Capture", 50),
-    "NO3D_PT_viewport_screenshot": Route("NO3D Capture", 10),
+    "NO3D_PT_viewport_screenshot": Route("NO3D Capture", 30),
     "NO3D_PT_editor_screenshot": Route("NO3D Capture", 20),
-    "NO3D_AD_PT_transparent_media": Route("NO3D Capture", 30),
-    "VIEW3D_PT_make_mesh_camera_render": Route("NO3D Capture", 60),
+    "NO3D_AD_PT_transparent_media": Route("NO3D Capture", 40),
+    "VIEW3D_PT_make_mesh_camera_render": Route("NO3D Capture", 10),
     "AGENT_BRIDGE_PT_panel": Route("Agent", 10),
 }
 
@@ -89,7 +89,7 @@ PIE_DIRECTIONS = (
     ("NORTHWEST", "slot", 5, "Agent Bridge"),
     ("NORTHEAST", "search", 0, "Search All Tabs"),
     ("SOUTHWEST", "hud", 0, "HUD"),
-    ("SOUTHEAST", "previous", 0, "Last Used Tab"),
+    ("SOUTHEAST", "modeling", 0, "Modeling"),
 )
 
 SLOT_PROPERTY_PREFIX = "power_panel_slot_"

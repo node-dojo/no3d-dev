@@ -39,6 +39,15 @@ def require_wip(root: str) -> dict:
     return require_role(root, WIP_ID, "wip")
 
 
+def require_file_wip(root: str) -> dict:
+    """Validate an explicitly selected file-local authoring library identity."""
+    marker = read_marker(root)
+    library_id = marker.get("library_id") if marker else None
+    if not isinstance(library_id, str) or not library_id.strip():
+        raise ValueError(f"NO3D library marker is missing an identity: {root}")
+    return require_role(root, library_id, "wip")
+
+
 def require_staged(root: str) -> dict:
     return require_role(root, STAGED_ID, "staged")
 

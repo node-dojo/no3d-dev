@@ -1,23 +1,29 @@
 """Blender controls for the canonical public NO3D product library."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import json
 import logging
 import os
 import re
 import shutil
+import shlex
+import sys
+import tempfile
 import subprocess
 import time
 from urllib.parse import quote
 from datetime import date
 
 import bpy
+import bpy.utils.previews
 from bpy.app.handlers import persistent
 from bpy.props import BoolProperty, CollectionProperty, IntProperty, StringProperty
 from bpy.types import Operator, Panel, PropertyGroup, UIList
 
-from . import library_roles, solvet_bridge, wip_sync
+from . import library_roles, member_update, revision_ui, solvet_bridge, wip_sync
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 PLAN_RE = re.compile(r"NO3D_PUBLISH_PLAN=([0-9a-f-]{36})", re.IGNORECASE)
@@ -30,6 +36,12 @@ def _prefs():
 
 
 def _active_asset(context):
+    selected = getattr(getattr(context, "asset", None), "local_id", None)
+    if selected is not None and getattr(selected, "asset_data", None):
+        return selected
+    bound = revision_ui.selection(context)
+    if bound is not None:
+        return bound
     candidate = getattr(context, "id", None)
     if candidate is not None and getattr(candidate, "asset_data", None):
         return candidate
@@ -39,7 +51,33 @@ def _active_asset(context):
     for candidate in getattr(context, "selected_objects", ()):
         if getattr(candidate, "asset_data", None):
             return candidate
+    if getattr(context.area, 'ui_type', '') == 'ASSETS' and not getattr(context, 'asset', None):
+        obj = getattr(context, 'active_object', None)
+        groups = {m.node_group for m in getattr(obj, 'modifiers', ()) if m.type == 'NODES'
+                  and wip_sync.node_versions.eligible(m.node_group)}
+        if len(groups) == 1:
+            return next(iter(groups))
     return None
+
+
+_staged_previews = None
+
+
+def staged_icon(linked):
+    global _staged_previews
+    member = linked['dashboard']['member_update']
+    path = Path(linked['_folder_path']) / member['thumbnail']
+    if not path.is_file():
+        return 0
+    if _staged_previews is None:
+        _staged_previews = bpy.utils.previews.new()
+    key = str(path) + member['thumbnail_sha256']
+    if key not in _staged_previews:
+        try:
+            _staged_previews.load(key, str(path), 'IMAGE')
+        except (OSError, RuntimeError):
+            return 0
+    return _staged_previews[key].icon_id
 
 
 def _paths():
@@ -50,40 +88,52 @@ def _paths():
     return repo, library, workflow
 
 
-def _linked_product(asset_or_name):
-    asset = asset_or_name if not isinstance(asset_or_name, str) else None
-    asset_name = asset.name if asset is not None else asset_or_name
-    stable_product_id = str(asset.get("no3d_product_id", "")) if asset is not None else ""
-    _repo, library, _workflow = _paths()
-    if not library or not os.path.isdir(library):
-        return None
-    for folder_name in os.listdir(library):
-        folder = os.path.join(library, folder_name)
-        if folder_name.startswith(".") or not os.path.isdir(folder):
-            continue
-        candidates = [os.path.join(folder, f"{folder_name}.json")]
-        try:
-            candidates.extend(
-                os.path.join(folder, name) for name in os.listdir(folder)
-                if name.endswith(".json") and not name.startswith(".")
-            )
-        except OSError:
-            continue
-        for path in dict.fromkeys(candidates):
-            try:
-                with open(path, "r", encoding="utf-8") as handle:
-                    data = json.load(handle)
-            except (OSError, json.JSONDecodeError):
+_catalog_cache = (0, '', [])
+
+
+def _products(refresh=False):
+    global _catalog_cache
+    _, library, _ = _paths()
+    stamp, cached_root, cached = _catalog_cache
+    if not refresh and library == cached_root and time.monotonic() - stamp < 2:
+        return cached
+    result = []
+    if library and os.path.isdir(library):
+        for folder in Path(library).iterdir():
+            if folder.name.startswith('.') or folder.is_symlink() or not folder.is_dir():
                 continue
-            product_id = ((data.get("metadata") or {}).get("solvet") or {}).get("product_id", "")
-            if (stable_product_id and product_id == stable_product_id) or asset_name in (
-                data.get("handle"), data.get("title"),
-                (data.get("dashboard") or {}).get("blender_asset_name"),
-            ):
-                if asset is not None and product_id and not stable_product_id:
-                    asset["no3d_product_id"] = product_id
-                return {**data, "_json_path": path, "_folder_path": folder}
-    return None
+            for path in folder.glob('*.json'):
+                if path.name.startswith('.') or path.is_symlink() or 'conflicted copy' in path.name:
+                    continue
+                try:
+                    data = json.loads(path.read_text(encoding='utf-8'))
+                except (ValueError, OSError):
+                    continue
+                if isinstance(data, dict) and data.get('title') and data.get('handle'):
+                    result.append(dict(data, _json_path=str(path), _folder_path=str(folder)))
+    _catalog_cache = (time.monotonic(), library, result)
+    return result
+
+
+def _linked_product(asset_or_name):
+    asset = None if isinstance(asset_or_name, str) else asset_or_name
+    name = asset.name if asset is not None else asset_or_name
+    product_id = asset.get('no3d_product_id') if asset is not None else ''
+    source_id = asset.get('_no3d_version_id') if asset is not None else ''
+    found = []
+    for product in _products():
+        stable = product.get('metadata', {}).get('solvet', {}).get('product_id')
+        dashboard = product.get('dashboard', {})
+        member = dashboard.get('member_update', {})
+        if product_id:
+            match = stable == product_id and (not member or member.get('source_id') == source_id)
+        elif member:
+            match = source_id and member.get('source_id') == source_id
+        else:
+            match = name in (product['handle'], product['title'], dashboard.get('blender_asset_name'))
+        if match:
+            found.append(product)
+    return found[0] if len(found) == 1 else None
 
 
 def library_name() -> str:
@@ -185,10 +235,10 @@ def _clear_published_text(handle: str) -> None:
 class NO3D_UL_public_updates(UIList):
     def draw_item(self, _context, layout, _data, item, _icon, _active_data, _active_propname, _index):
         row = layout.row(align=True)
-        op = row.operator("no3d.open_public_product_folder", text=item.name, icon='FILE_FOLDER', emboss=False)
+        op = row.operator(shortcut_operators.operator_id("no3d.open_public_product_folder"), text=item.name, icon='FILE_FOLDER', emboss=False)
         op.path = item.path
         row.label(text=elapsed_label(item.mtime))
-        actions = row.operator("no3d.public_update_actions", text="", icon='DOWNARROW_HLT')
+        actions = row.operator(shortcut_operators.operator_id("no3d.public_update_actions"), text="", icon='DOWNARROW_HLT')
         actions.path = item.path
 
 
@@ -255,7 +305,7 @@ def _draw_product_actions(layout, path: str) -> None:
         ("json", "Open Product JSON", 'PRESET'),
         ("copy_path", "Copy Product Path", 'COPYDOWN'),
     ):
-        op = layout.operator("no3d.public_product_action", text=label, icon=icon)
+        op = layout.operator(shortcut_operators.operator_id("no3d.public_product_action"), text=label, icon=icon)
         op.path, op.action = path, action
 
 
@@ -387,7 +437,7 @@ class NO3D_PT_release_notes_editor(Panel):
         text = context.space_data.text
         self.layout.label(text=f"Product: {text.get('no3d_product_title', '')}")
         self.layout.label(text="Release: Next publication")
-        self.layout.operator("no3d.save_release_notes", icon='FILE_TICK')
+        self.layout.operator(shortcut_operators.operator_id("no3d.save_release_notes"), icon='FILE_TICK')
 
 
 def _run(args: list[str]) -> tuple[bool, str]:
@@ -404,11 +454,16 @@ def _run(args: list[str]) -> tuple[bool, str]:
         return False, f"Product workflow not found: {workflow}"
     doppler = shutil.which("doppler") or "/opt/homebrew/bin/doppler"
     node = shutil.which("node") or "/opt/homebrew/bin/node"
-    if not os.path.isfile(doppler) or not os.path.isfile(node):
+    remote = args[0] in {"preview", "publish"}
+    if (remote and not os.path.isfile(doppler)) or not os.path.isfile(node):
         return False, "Doppler or Node is not installed"
-    command = [doppler, "run", "--", node, workflow, *args, "--library-root", library]
+    command = [node, workflow, *args, "--library-root", library]
+    if remote:
+        command = [doppler, "run", "--", *command]
     result = subprocess.run(command, cwd=repo, text=True, capture_output=True, check=False)
     output = "\n".join(part for part in (result.stdout.strip(), result.stderr.strip()) if part)
+    if result.returncode and remote and ("provide a token" in output.lower() or "doppler login" in output.lower()):
+        return False, "Connect Doppler for the SOLVET checkout, then run Review Update again. Local staging is saved."
     if output:
         print(f"[NO3D Public Library]\n{output}")
     return result.returncode == 0, output
@@ -429,13 +484,23 @@ def _sync_current_to_wip(asset) -> tuple[bool, str, str]:
     if not os.path.isdir(wip):
         return False, f"WIP destination does not exist: {wip}", ""
     ok, message = wip_sync.sync_one(asset, wip, _prefs())
-    return ok, message, os.path.join(wip, asset.name)
+    source = wip_sync.node_versions.package(asset) if wip_sync.node_versions.eligible(asset) else Path(wip) / asset.name
+    return ok, message, str(source)
 
 
 def stage_linked_asset(asset, quiet: bool = False, export_first: bool = True) -> tuple[bool, str]:
     linked = _linked_product(asset)
     if not linked:
         return False, "Asset is not linked to a public product"
+    if (linked.get('dashboard') or {}).get('member_update'):
+        if not export_first:
+            return True, "Member update available for explicit review"
+        try:
+            _, message = member_update.prepare(asset, linked, _paths()[1], _run)
+            _products(refresh=True)
+            return True, message
+        except Exception as exc:
+            return False, str(exc)
     if export_first:
         ok, message, source = _sync_current_to_wip(asset)
         if not ok:
@@ -453,7 +518,99 @@ def stage_linked_asset(asset, quiet: bool = False, export_first: bool = True) ->
         bpy.context.window_manager.no3d_public_status = f"Staged {asset.name} locally"
     elif not quiet:
         bpy.context.window_manager.no3d_public_status = "Public staging failed; see console"
-    return ok, output or message
+    return ok, output or "Local staging completed"
+
+
+def _member_choices(self, context, edit_text):
+    return sorted((p['handle'], p['title']) for p in _products() if p.get('status') == 'active')
+
+
+class NO3D_OT_update_existing_member_product(Operator):
+    bl_idname = "no3d.update_existing_member_product"
+    bl_label = "Update Existing Member Product…"
+    bl_description = "Stage the selected generator and thumbnail for an existing member listing"
+    product: StringProperty(name="Member product", search=_member_choices, options={'SKIP_SAVE'})
+    source: StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
+    source_uid: StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
+    dependencies: StringProperty(name="Missing texture folder", subtype='DIR_PATH', options={'SKIP_SAVE'})
+
+    @classmethod
+    def poll(cls, context):
+        return wip_sync.node_versions.eligible(_active_asset(context))
+
+    def invoke(self, context, event):
+        asset = _active_asset(context)
+        self.source, self.source_uid = asset.name, str(asset.session_uid)
+        linked = _linked_product(asset)
+        if linked:
+            self.product = linked['handle']
+        return context.window_manager.invoke_props_dialog(self, width=450, confirm_text="Stage for Review")
+
+    def draw(self, context):
+        self.layout.label(text=self.source, icon='NODETREE')
+        self.layout.prop(self, "product")
+        self.layout.prop(self, "dependencies")
+
+    def execute(self, context):
+        asset = _active_asset(context)
+        if not wip_sync.node_versions.eligible(asset) or (self.source_uid and
+                (str(asset.session_uid) != self.source_uid or asset.name != self.source)):
+            self.report({'ERROR'}, "The selected node asset changed")
+            return {'CANCELLED'}
+        try:
+            targets = [p for p in _products(refresh=True) if p['handle'] == self.product and p.get('status') == 'active']
+            if len(targets) != 1:
+                raise ValueError('Choose one existing active member product')
+            bound = _linked_product(asset)
+            if bound and bound['handle'] != self.product:
+                raise ValueError('This asset is already linked to another product')
+            product, message = member_update.prepare(asset, targets[0], _paths()[1], _run,
+                    bpy.path.abspath(self.dependencies) if self.dependencies else '')
+            asset['no3d_product_id'] = product['metadata']['solvet']['product_id']
+            _products(refresh=True)
+            wm = context.window_manager
+            wm.no3d_public_publish_plan = ''
+            wm.no3d_public_publish_product = ''
+            wm.no3d_public_status = message
+            for area in context.screen.areas:
+                area.tag_redraw()
+            self.report({'INFO'}, product['title'] + " staged for review")
+            return {'FINISHED'}
+        except Exception as exc:
+            context.window_manager.no3d_public_status = str(exc)
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+
+
+class NO3D_OT_connect_publishing(Operator):
+    bl_idname = "no3d.connect_publishing"
+    bl_label = "Connect Publishing…"
+    bl_description = "Open Doppler sign-in for the SOLVET publishing checkout"
+
+    def execute(self, context):
+        repo, library, _ = _paths()
+        binary = shutil.which('doppler') or '/opt/homebrew/bin/doppler'
+        if not os.path.isdir(repo) or not os.path.isfile(binary):
+            self.report({'ERROR'}, 'Set the SOLVET checkout and install the Doppler CLI')
+            return {'CANCELLED'}
+        if sys.platform != 'darwin':
+            self.report({'ERROR'}, 'Run doppler login and doppler setup from the SOLVET checkout')
+            return {'CANCELLED'}
+        try:
+            library_roles.require_staged(library)
+            login = [binary, 'login', '--scope', repo, '--yes', '--no-copy']
+            setup = [binary, 'setup', '--scope', repo, '--project', 'solvet-global', '--config', 'prd', '--no-interactive']
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.command', prefix='NO3D-Connect-', delete=False) as script:
+                script.write('#!/bin/sh\nset -e\ntrap \'rm -f -- "$0"\' EXIT\n')
+                script.write('cd ' + shlex.quote(repo) + '\n' + shlex.join(login) + '\n' + shlex.join(setup) + '\n')
+                script.write('echo "Return to Blender and select Review Update."\n')
+            os.chmod(script.name, 0o700)
+            subprocess.run(['/usr/bin/open', '-a', 'Terminal', script.name], check=True)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+        context.window_manager.no3d_public_status = 'Finish Doppler sign-in, then select Review Update.'
+        return {'FINISHED'}
 
 
 class NO3D_OT_promote_public_draft(Operator):
@@ -524,6 +681,7 @@ class NO3D_OT_preview_public_update(Operator):
         if not linked:
             self.report({"ERROR"}, "Promote this asset to a public draft first")
             return {"CANCELLED"}
+        context.window_manager.no3d_public_publish_plan = ""
         saved, save_message = _save_text_for_product(linked)
         if not saved:
             self.report({"ERROR"}, save_message)
@@ -535,10 +693,11 @@ class NO3D_OT_preview_public_update(Operator):
         ok, output = _run(["preview", "--product", linked["handle"]])
         match = PLAN_RE.search(output)
         if not ok or not match:
-            self.report({"ERROR"}, (output[-240:] if output else "Preview failed"))
+            context.window_manager.no3d_public_status = output[-240:] or "Preview failed"
+            self.report({"ERROR"}, context.window_manager.no3d_public_status)
             return {"CANCELLED"}
         context.window_manager.no3d_public_publish_plan = match.group(1)
-        context.window_manager.no3d_public_publish_product = linked.get("title", asset.name)
+        context.window_manager.no3d_public_publish_product = linked["handle"]
         context.window_manager.no3d_public_status = f"Reviewed {asset.name}; plan ready for 30 minutes"
         self.report({"INFO"}, "Review passed. Use Publish Update to deploy this exact version.")
         return {"FINISHED"}
@@ -593,8 +752,15 @@ class NO3D_OT_publish_public_update(Operator):
         asset = _active_asset(context)
         linked = _linked_product(asset) if asset else None
         reviewed_product = context.window_manager.no3d_public_publish_product
-        if not linked or linked.get("title", asset.name) != reviewed_product:
+        if not linked or linked["handle"] != reviewed_product:
             self.report({"ERROR"}, f"This plan belongs to {reviewed_product or 'another product'}")
+            return {"CANCELLED"}
+        member = linked.get("dashboard", {}).get("member_update")
+        notes = bpy.data.texts.get(_release_text_name(linked['handle']))
+        if ((member and not member_update.still_current(asset, member))
+                or (notes and notes.as_string().strip() != notes.get("no3d_saved_body", ""))):
+            context.window_manager.no3d_public_publish_plan = ""
+            self.report({"ERROR"}, "The asset, thumbnail or release notes changed. Review Update again.")
             return {"CANCELLED"}
         ok, output = _run(["publish", "--plan", plan])
         if not ok:
@@ -642,6 +808,8 @@ _classes = (
     NO3D_OT_edit_release_notes,
     NO3D_OT_save_release_notes,
     NO3D_PT_release_notes_editor,
+    NO3D_OT_connect_publishing,
+    NO3D_OT_update_existing_member_product,
     NO3D_OT_promote_public_draft,
     NO3D_OT_stage_public_update,
     NO3D_OT_activate_public_product,
@@ -668,6 +836,10 @@ def register():
 
 
 def unregister():
+    global _staged_previews
+    if _staged_previews is not None:
+        bpy.utils.previews.remove(_staged_previews)
+        _staged_previews = None
     try:
         bpy.types.UI_MT_button_context_menu.remove(draw_button_context_menu)
     except (ValueError, AttributeError):

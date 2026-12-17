@@ -2,6 +2,7 @@
 """Render and convert transparent animated media with predictable presets."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import os
 import re
@@ -262,9 +263,9 @@ class NO3D_AD_PT_transparent_media(Panel):
         render_box.label(text="Create from Scene", icon="RENDER_ANIMATION")
         render_box.label(text="Uses current camera, range, size, engine and FPS.", icon="INFO")
         row = render_box.row(align=True)
-        op = row.operator("no3d.transparent_media", text="Video", icon="FILE_MOVIE")
+        op = row.operator(shortcut_operators.operator_id("no3d.transparent_media"), text="Video", icon="FILE_MOVIE")
         op.action = "RENDER_MOV"
-        op = row.operator("no3d.transparent_media", text="GIF", icon="IMAGE_DATA")
+        op = row.operator(shortcut_operators.operator_id("no3d.transparent_media"), text="GIF", icon="IMAGE_DATA")
         op.action = "RENDER_GIF"
 
         convert_box = layout.box()
@@ -273,13 +274,13 @@ class NO3D_AD_PT_transparent_media(Panel):
         if not scene.no3d_transparent_sequence_folder:
             convert_box.label(text="Empty uses the current Output folder.", icon="INFO")
         row = convert_box.row(align=True)
-        op = row.operator("no3d.transparent_media", text="Video", icon="FILE_MOVIE")
+        op = row.operator(shortcut_operators.operator_id("no3d.transparent_media"), text="Video", icon="FILE_MOVIE")
         op.action = "CONVERT_MOV"
-        op = row.operator("no3d.transparent_media", text="GIF", icon="IMAGE_DATA")
+        op = row.operator(shortcut_operators.operator_id("no3d.transparent_media"), text="GIF", icon="IMAGE_DATA")
         op.action = "CONVERT_GIF"
 
         if scene.no3d_transparent_media_last_output:
-            layout.operator("no3d.open_transparent_media_output", icon="FILE_FOLDER")
+            layout.operator(shortcut_operators.operator_id("no3d.open_transparent_media_output"), icon="FILE_FOLDER")
 
         prefs = _addon_preferences(context)
         ffmpeg = find_ffmpeg(getattr(prefs, "transparent_media_ffmpeg_path", "") if prefs else "")

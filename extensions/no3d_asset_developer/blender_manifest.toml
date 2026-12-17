@@ -1,8 +1,8 @@
 schema_version = "1.0.0"
 
 id = "no3d_asset_developer"
-version = "4.6.4"
-name = "No3d Asset Developer"
+version = "3.5.8-beta.12"
+name = "No3d Asset Manager v3.5 Beta"
 tagline = "Export clean per-asset .blend files with metadata & thumbnails"
 maintainer = "Joe Bowers <joe@welltarot.com>"
 type = "add-on"
@@ -31,21 +31,39 @@ files = "Export asset .blend files, thumbnails, and metadata to disk"
 # planning docs, node dumps, marketing art) are intentionally excluded.
 [build]
 paths = [
+  "shortcut_operators.py",
   "__init__.py",
   "operators.py",
   "ui.py",
   "utils.py",
   "wip_sync.py",
+  "_verify_node_revision.py",
+  "member_update.py",
+  "_member_package.py",
+  "node_versions.py",
+  "node_fingerprint.py",
+  "revision_store.py",
+  "asset_archive.py",
+  "_archive_listings.py",
+  "revision_ui.py",
+  "browser_extract.py",
+  "capture_thumbnail.py",
+  "node_editors.py",
+  "_export_asset_selection.py",
   "library_roles.py",
+  "library_background.py",
   "public_library.py",
   "solvet_bridge.py",
   "extraction_methods.py",
   "blend_export.py",
   "_export_single_asset.py",
+  "_sanitize_asset_exports.py",
   "_export_template.blend",
   "aspect_overlay.py",
   "clipboard_paste.py",
   "saved_file_views.py",
+  "asset_file_browser.py",
+  "precision_status.py",
   "repo_registration.py",
   "power_panel/__init__.py",
   "power_panel/activation.py",
@@ -64,6 +82,7 @@ paths = [
   "header_screenshots.py",
   "geonode_object.py",
   "node_screenshot.py",
+  "node_assets.py",
   "viewport_format.py",
   "viewport_shortcuts.py",
   "viewport_screenshot.py",

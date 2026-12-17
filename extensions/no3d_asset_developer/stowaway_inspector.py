@@ -7,6 +7,7 @@ and a guarded Scene Clean for an isolated object-asset file.
 """
 
 from __future__ import annotations
+from . import shortcut_operators
 
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
@@ -485,7 +486,7 @@ def draw_inspector(layout, context):
     header = layout.box()
     row = header.row(align=True)
     row.label(text=scan["root_name"], icon="ASSET_MANAGER")
-    row.operator("no3d.stowaway_refresh", text="", icon="FILE_REFRESH")
+    row.operator(shortcut_operators.operator_id("no3d.stowaway_refresh"), text="", icon="FILE_REFRESH")
     header.label(text=f"{scan['source']} · {scan['root_type']}")
 
     payload = layout.box()
@@ -507,11 +508,11 @@ def draw_inspector(layout, context):
         row = stowaways.row(align=True)
         icon = "ERROR" if item["status"] == "Inactive branch" else "OBJECT_DATA"
         row.label(text=item["name"], icon=icon)
-        op = row.operator("no3d.stowaway_jump", text="", icon="RESTRICT_SELECT_OFF")
+        op = row.operator(shortcut_operators.operator_id("no3d.stowaway_jump"), text="", icon="RESTRICT_SELECT_OFF")
         op.target_type = "Object"
         op.target_name = item["name"]
         if item["node_group"] and item["node"]:
-            op = row.operator("no3d.stowaway_jump_node", text="", icon="NODETREE")
+            op = row.operator(shortcut_operators.operator_id("no3d.stowaway_jump_node"), text="", icon="NODETREE")
             op.node_group = item["node_group"]
             op.node_name = item["node"]
         detail = stowaways.row()
@@ -530,13 +531,13 @@ def draw_inspector(layout, context):
         else:
             unpacked += 1
             row.label(text=item["name"], icon="FILE")
-            op = row.operator("no3d.pack_asset_resource", text="Pack", icon="PACKAGE")
+            op = row.operator(shortcut_operators.operator_id("no3d.pack_asset_resource"), text="Pack", icon="PACKAGE")
             op.id_type = item["id_type"]
             op.datablock_name = item["name"]
     if not scan["resources"]:
         resources.label(text="No reachable images or external fonts")
     if unpacked:
-        resources.operator("no3d.pack_included_resources", icon="PACKAGE")
+        resources.operator(shortcut_operators.operator_id("no3d.pack_included_resources"), icon="PACKAGE")
         resources.label(text="Save the .blend after packing", icon="INFO")
 
     if scan["bakes"]:
@@ -554,7 +555,7 @@ def draw_inspector(layout, context):
     clean = layout.box()
     clean.label(text="Isolated Asset File", icon="BRUSH_DATA")
     if scan["root_type"] == "Object":
-        clean.operator("no3d.scene_clean", text="Scene Clean", icon="BRUSH_DATA")
+        clean.operator(shortcut_operators.operator_id("no3d.scene_clean"), text="Scene Clean", icon="BRUSH_DATA")
         clean.label(text="Keeps reachable dependencies; never saves automatically", icon="INFO")
     else:
         clean.label(text="Scene Clean requires an active object", icon="INFO")

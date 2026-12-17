@@ -15,6 +15,7 @@ Shader graph:
                                                               ▼
                                                          Material Output
 """
+from . import shortcut_operators
 
 import datetime
 import logging
@@ -36,7 +37,7 @@ log = logging.getLogger(__name__)
 MESH_PLANE_SHADER_DEFAULTS = {
     "shader": "SHADELESS",
     "use_transparency": True,
-    "render_method": "BLENDED",
+    "render_method": "DITHERED",
     "interpolation": "Closest",
     "extension": "REPEAT",
 }
@@ -204,7 +205,10 @@ def _unique_path(directory: str, stem: str, ext: str = ".png") -> str:
 def _build_plane_material(name: str, image: bpy.types.Image) -> bpy.types.Material:
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
-    mat.blend_method = 'BLEND'  # respect alpha in viewport
+    if hasattr(mat, 'surface_render_method'):
+        mat.surface_render_method = 'DITHERED'
+    else:
+        mat.blend_method = 'HASHED'
 
     nt = mat.node_tree
     nodes = nt.nodes
@@ -581,7 +585,7 @@ class NO3D_OT_orient_z_to_viewport(Operator):
 def _draw_add_menu(self, context):
     self.layout.separator()
     self.layout.operator(
-        "no3d.paste_clipboard_plane",
+        shortcut_operators.operator_id("no3d.paste_clipboard_plane"),
         text="Paste Clipboard as Plane",
         icon='IMAGE_DATA',
     )

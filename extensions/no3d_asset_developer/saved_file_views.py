@@ -1,6 +1,7 @@
 """Named File Browser locations with per-location display and filter state."""
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import os
 
@@ -167,7 +168,7 @@ class NO3D_UL_file_browser_saved_views(UIList):
     def draw_item(self, _context, layout, _data, item, _icon, _active_data, _active_propname, index):
         row = layout.row(align=True)
         row.prop(item, "name", text="", emboss=False, icon='BOOKMARKS')
-        op = row.operator("no3d.apply_file_browser_saved_view", text="", icon='FORWARD')
+        op = row.operator(shortcut_operators.operator_id("no3d.apply_file_browser_saved_view"), text="", icon='FORWARD')
         op.index = index
 
 
@@ -304,15 +305,15 @@ class NO3D_PT_file_browser_saved_views(Panel):
             "saved_file_views", prefs, "saved_file_views_index", rows=3,
         )
         col = row.column(align=True)
-        col.operator("no3d.capture_file_browser_saved_view", text="", icon='ADD')
-        col.operator("no3d.remove_file_browser_saved_view", text="", icon='REMOVE')
+        col.operator(shortcut_operators.operator_id("no3d.capture_file_browser_saved_view"), text="", icon='ADD')
+        col.operator(shortcut_operators.operator_id("no3d.remove_file_browser_saved_view"), text="", icon='REMOVE')
         col.separator()
-        col.operator("no3d.move_file_browser_saved_view", text="", icon='TRIA_UP').direction = 'UP'
-        col.operator("no3d.move_file_browser_saved_view", text="", icon='TRIA_DOWN').direction = 'DOWN'
+        col.operator(shortcut_operators.operator_id("no3d.move_file_browser_saved_view"), text="", icon='TRIA_UP').direction = 'UP'
+        col.operator(shortcut_operators.operator_id("no3d.move_file_browser_saved_view"), text="", icon='TRIA_DOWN').direction = 'DOWN'
 
         nav = layout.row(align=True)
-        nav.operator("no3d.cycle_file_browser_saved_view", text="Previous", icon='BACK').direction = -1
-        nav.operator("no3d.cycle_file_browser_saved_view", text="Next", icon='FORWARD').direction = 1
+        nav.operator(shortcut_operators.operator_id("no3d.cycle_file_browser_saved_view"), text="Previous", icon='BACK').direction = -1
+        nav.operator(shortcut_operators.operator_id("no3d.cycle_file_browser_saved_view"), text="Next", icon='FORWARD').direction = 1
 
         index = prefs.saved_file_views_index
         if not 0 <= index < len(prefs.saved_file_views):

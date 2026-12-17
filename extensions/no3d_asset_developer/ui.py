@@ -3,6 +3,7 @@ No3d Asset Developer — UI panels and menus.
 
 Asset Browser context menu, export panel, cleanup panel, and N-panel dev notes.
 """
+from . import shortcut_operators
 
 import logging
 
@@ -12,10 +13,11 @@ import bpy
 from bpy.types import Menu, Panel
 
 from . import aspect_overlay
+from . import library_background
 from . import editor_screenshot
 from . import header_screenshots  # noqa: F401  (operators registered separately)
 from . import viewport_format
-from . import wip_sync
+from . import wip_sync, revision_ui
 from . import public_library
 from .notes import note_manager
 
@@ -34,18 +36,18 @@ class NO3D_MT_asset_export_menu(Menu):
     def draw(self, context):
         layout = self.layout
         layout.operator(
-            "asset.export_active_no3d",
+            shortcut_operators.operator_id("asset.export_active_no3d"),
             text="Export Active Asset",
             icon='EXPORT',
         )
         layout.operator(
-            "asset.export_all_no3d",
+            shortcut_operators.operator_id("asset.export_all_no3d"),
             text="Export All Assets",
             icon='EXPORT',
         )
         layout.separator()
         layout.operator(
-            "asset.export_thumbnails_only_no3d",
+            shortcut_operators.operator_id("asset.export_thumbnails_only_no3d"),
             text="Export Thumbnails Only",
             icon='IMAGE_DATA',
         )
@@ -63,7 +65,7 @@ def _draw_extract_v3(self, context):
       2. Recents box (only when WIP folder is set)
       3. WIP Auto-Sync section (folder + 3 checkboxes + status)
       4. Extract Active Asset button (scale_y 1.3)
-      5. Extract All Assets button (scale_y 1.3)
+      5. Extract Selected Assets button (scale_y 1.3)
 
     Extraction Method dropdown is hidden — the property still exists in
     WindowManager (read by operators / wip_sync), defaulting to Method B.
@@ -83,21 +85,34 @@ def _draw_extract_v3(self, context):
     sync_row = layout.row()
     sync_row.scale_y = 1.2
     sync_row.operator(
-        "asset.sync_wip_all_no3d",
+        shortcut_operators.operator_id("asset.sync_wip_all_no3d"),
         text="Sync All Now",
         icon='FILE_REFRESH',
     )
 
     # Extraction actions are a compact pair directly under Sync All.
     extract_row = layout.row(align=True)
-    extract_row.operator("asset.extract_v3_active_no3d", text="Extract Active", icon='EXPORT')
-    extract_row.operator("asset.extract_v3_all_no3d", text="Extract All", icon='PACKAGE')
+    extract_row.operator(shortcut_operators.operator_id("asset.extract_v3_active_no3d"), text="Extract Active", icon='EXPORT')
+    extract_row.operator(shortcut_operators.operator_id("asset.extract_v3_all_no3d"), text="Extract Selected", icon='PACKAGE')
+
+    if context.area.ui_type == 'ASSETS':
+        archive = layout.row()
+        archive.operator_context = 'INVOKE_DEFAULT'
+        archive.operator("asset.no3d_archive_asset", icon='FILE_FOLDER')
+        library_background.draw(layout, context)
+    revision_ui.controls(layout, context)
 
     # WIP folder stays visible; its behavioral settings are tucked away.
     wip_box = layout.box()
     wip_box.label(text="WIP Library", icon='FILE_FOLDER')
-    wip_box.prop(wm, "no3d_wip_folder", text="Folder")
+    wip_box.prop(context.scene, "no3d_wip_use_file_folder")
+    if context.scene.no3d_wip_use_file_folder:
+        wip_box.prop(context.scene, "no3d_wip_file_folder", text="Folder")
+    else:
+        wip_box.prop(wm, "no3d_wip_folder", text="Folder")
 
+    if wip_sync.get_wip_folder() != wip_sync.configured_wip_folder():
+        wip_box.label(text='Local autosave · ' + wip_sync.get_wip_folder(), icon='FILE_FOLDER')
     if not wip_folder_set:
         warn = wip_box.box()
         warn.alert = True
@@ -112,6 +127,9 @@ def _draw_extract_v3(self, context):
         toggles.prop(wm, "no3d_wip_auto_mark")
         toggles.prop(wm, "no3d_wip_auto_save")
         toggles.prop(wm, "no3d_wip_auto_rename")
+        addon = context.preferences.addons.get(__package__)
+        if addon:
+            toggles.prop(addon.preferences, "history_minutes")
 
         status = wip_sync.get_status()
         if status.get("msg"):
@@ -134,11 +152,11 @@ def _draw_extract_v3(self, context):
         row = recents_box.row(align=True)
         row.label(text=source)
         if kind == "wip":
-            op = row.operator("asset.open_wip_folder_no3d", text=name, icon='FILE_FOLDER', emboss=False)
+            op = row.operator(shortcut_operators.operator_id("asset.open_wip_folder_no3d"), text=name, icon='FILE_FOLDER', emboss=False)
             op.folder_name = name
         else:
             product = next((item for item in public_library.list_recent_public_updates() if item[0] == name), None)
-            op = row.operator("no3d.open_public_product_folder", text=name, icon='FILE_FOLDER', emboss=False)
+            op = row.operator(shortcut_operators.operator_id("no3d.open_public_product_folder"), text=name, icon='FILE_FOLDER', emboss=False)
             op.path = product[1] if product else ""
         row.label(text=public_library.elapsed_label(mtime))
     if not combined:
@@ -165,7 +183,7 @@ def _draw_extract_v3(self, context):
         icon='TRIA_DOWN' if wm.no3d_show_obsidian_links else 'TRIA_RIGHT', emboss=False,
     )
     if wm.no3d_show_obsidian_links:
-        op = obsidian_box.operator("no3d.open_obsidian_bookmark", text="Open NO3D Library Vault", icon='FILE_FOLDER')
+        op = obsidian_box.operator(shortcut_operators.operator_id("no3d.open_obsidian_bookmark"), text="Open NO3D Library Vault", icon='FILE_FOLDER')
         op.bookmark = "vault"
         for bookmark, label in (
             ("workbench", "Product Editing Workbench"),
@@ -173,7 +191,7 @@ def _draw_extract_v3(self, context):
             ("add", "Quick Guide: Add Product"),
             ("edit", "Quick Guide: Edit Product"),
         ):
-            op = obsidian_box.operator("no3d.open_obsidian_bookmark", text=label, icon='LINKED')
+            op = obsidian_box.operator(shortcut_operators.operator_id("no3d.open_obsidian_bookmark"), text=label, icon='LINKED')
             op.bookmark = bookmark
 
     # Public-library actions are separate from WIP autosync by design.
@@ -181,19 +199,30 @@ def _draw_extract_v3(self, context):
     public_header = public_box.row(align=True)
     public_header.label(text=public_name, icon='WORLD')
     asset = public_library._active_asset(context)
-    linked = public_library._linked_product(asset.name) if asset else None
+    linked = public_library._linked_product(asset) if asset else None
     if not asset:
         public_box.label(text="Select a marked asset", icon='INFO')
     elif not linked:
         public_box.label(text=f"{asset.name}: WIP only")
-        public_box.operator("no3d.promote_public_draft", icon='PACKAGE')
+        if public_library.wip_sync.node_versions.eligible(asset):
+            public_box.operator("no3d.update_existing_member_product", icon='FILE_REFRESH')
+        public_box.operator(shortcut_operators.operator_id("no3d.promote_public_draft"), icon='PACKAGE')
     else:
         product_title = linked.get('title', asset.name)
         identity = public_box.row(align=True)
         identity.label(text=product_title, icon='ASSET_MANAGER')
         identity.label(text=linked.get('status', 'draft'))
         if linked.get('status', 'draft') == 'draft':
-            public_box.operator("no3d.activate_public_product", icon='CHECKMARK')
+            public_box.operator(shortcut_operators.operator_id("no3d.activate_public_product"), icon='CHECKMARK')
+        member = linked.get('dashboard', {}).get('member_update')
+        if member:
+            public_box.label(text=asset.name, icon='NODETREE')
+            icon = public_library.staged_icon(linked)
+            if icon:
+                public_box.template_icon(icon_value=icon, scale=4)
+            public_box.label(text=member['blend'], icon='FILE_BLEND')
+            public_box.label(text=member['thumbnail'], icon='IMAGE_DATA')
+            public_box.operator("no3d.update_existing_member_product", text="Stage Current Revision", icon='FILE_REFRESH')
         notes = public_box.box().column(align=True)
         notes.label(text="Next release notes")
         pending = linked.get("pending_changelog") or []
@@ -203,7 +232,7 @@ def _draw_extract_v3(self, context):
                 notes.label(text=line[:80], icon='TIME')
         else:
             notes.label(text="No pending release note", icon='INFO')
-        notes.operator("no3d.edit_release_notes", icon='TEXT')
+        notes.operator(shortcut_operators.operator_id("no3d.edit_release_notes"), icon='TEXT')
 
         history = public_box.box().column(align=True)
         history.label(text="Published changelog")
@@ -224,22 +253,25 @@ def _draw_extract_v3(self, context):
         else:
             history.label(text="No published entries yet", icon='INFO')
 
-        public_box.operator("no3d.preview_public_update", text="Review Update", icon='VIEWZOOM')
+        public_box.operator(shortcut_operators.operator_id("no3d.preview_public_update"), text="Review Update", icon='VIEWZOOM')
         reviewed_product = getattr(wm, "no3d_public_publish_product", "")
-        if getattr(wm, "no3d_public_publish_plan", "") and reviewed_product == product_title:
+        if getattr(wm, "no3d_public_publish_plan", "") and reviewed_product == linked["handle"]:
             public_box.label(text=f"Reviewed: {product_title}", icon='PACKAGE')
             publish = public_box.row()
             publish.alert = True
-            publish.operator("no3d.publish_public_update", text="Publish This Product", icon='URL')
+            publish.operator(shortcut_operators.operator_id("no3d.publish_public_update"), text="Publish This Product", icon='URL')
         elif getattr(wm, "no3d_public_publish_plan", ""):
             public_box.label(text=f"Reviewed plan belongs to {reviewed_product or 'another product'}", icon='ERROR')
-    public_box.label(text=getattr(wm, "no3d_public_status", ""), icon='INFO')
+    public_status = getattr(wm, "no3d_public_status", "")
+    if 'doppler' in public_status.lower() or 'publishing credentials' in public_status.lower():
+        public_box.operator("no3d.connect_publishing", icon='URL')
+    public_box.label(text=public_status, icon='INFO')
 
 
 
 class NO3D_PT_extract_v3(Panel):
     """3D Viewport N-panel."""
-    bl_label = "No3d Asset Manager v3"
+    bl_label = "No3d Asset Manager v3.5 Beta"
     bl_idname = "NO3D_PT_extract_v3"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
@@ -250,7 +282,7 @@ class NO3D_PT_extract_v3(Panel):
 
 class NO3D_PT_extract_v3_assetbrowser(Panel):
     """Same panel, mounted in the Asset Browser's right TOOL_PROPS column."""
-    bl_label = "No3d Asset Manager v3"
+    bl_label = "No3d Asset Manager v3.5 Beta"
     bl_idname = "NO3D_PT_extract_v3_assetbrowser"
     bl_space_type = 'FILE_BROWSER'
     bl_region_type = 'TOOL_PROPS'
@@ -296,7 +328,7 @@ class NO3D_PT_dev_notes(Panel):
         layout.separator()
         row = layout.row(align=True)
         row.prop(wm.no3d_note_input, "text", text="")
-        row.operator("no3d.add_dev_note", text="", icon='ADD')
+        row.operator(shortcut_operators.operator_id("no3d.add_dev_note"), text="", icon='ADD')
 
         # Notes list
         notes = note_manager.get_notes(asset_name)
@@ -309,7 +341,7 @@ class NO3D_PT_dev_notes(Panel):
                 col.label(text=f"[{timestamp}] {text}")
 
             layout.separator()
-            layout.operator("no3d.clear_dev_notes", text="Clear Notes", icon='X')
+            layout.operator(shortcut_operators.operator_id("no3d.clear_dev_notes"), text="Clear Notes", icon='X')
         else:
             layout.label(text="No notes yet", icon='INFO')
 
@@ -334,10 +366,15 @@ def draw_asset_browser_context_menu(self, context):
     layout = self.layout
     layout.separator()
     layout.operator(
-        "asset.open_location_no3d",
+        shortcut_operators.operator_id("asset.open_location_no3d"),
         text="Open File Location",
         icon='FILE_FOLDER',
     )
+    layout.operator("wm.no3d_open_asset_file_browser", icon='FILE_FOLDER')
+    layout.operator("wm.no3d_reveal_asset_blend_file", icon='FILE')
+    archive = layout.row()
+    archive.operator_context = 'INVOKE_DEFAULT'
+    archive.operator("asset.no3d_archive_asset", icon='FILE_FOLDER')
     layout.separator()
     layout.menu("NO3D_MT_asset_export_menu", text="NO3D Export Tools", icon='TOOL_SETTINGS')
 
@@ -352,7 +389,7 @@ def draw_asset_browser_details_panel(self, context):
             row = layout.row()
             row.scale_y = 1.2
             row.operator(
-                "asset.open_location_no3d",
+                shortcut_operators.operator_id("asset.open_location_no3d"),
                 text="Open File Location",
                 icon='FILE_FOLDER',
             )
@@ -364,7 +401,7 @@ def draw_asset_browser_details_panel(self, context):
 
 class NO3D_PT_viewport_screenshot(Panel):
     """Capture transparent PNGs of the 3D viewport."""
-    bl_label = "Viewport Screenshot"
+    bl_label = "Viewport Captures"
     bl_idname = "NO3D_PT_viewport_screenshot"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
@@ -377,15 +414,11 @@ class NO3D_PT_viewport_screenshot(Panel):
 
         col = layout.column(align=True)
         if prefs is not None:
-            col.label(text="Output folder:")
-            col.prop(prefs, "node_screenshot_path", text="")
-            if not (prefs.node_screenshot_path or "").strip():
-                blend = bpy.data.filepath
-                fallback = (
-                    "Current .blend folder" if blend
-                    else "~/Downloads (no .blend saved)"
-                )
-                col.label(text=f"→ {fallback}", icon='INFO')
+            col.prop(prefs, "viewport_capture_path", text="Destination")
+            col.prop(prefs, "viewport_capture_clipboard", text="Clipboard")
+            row = col.row()
+            row.enabled = prefs.viewport_capture_method == 'RENDER_OPENGL'
+            row.prop(prefs, "viewport_capture_transparent", text="Force Film Transparency")
 
         # Capture method dropdown + tradeoff hints + multiplier
         if prefs is not None:
@@ -405,7 +438,7 @@ class NO3D_PT_viewport_screenshot(Panel):
             hint = method_box.column(align=True)
             hint.scale_y = 0.85
             if method == "RENDER_OPENGL":
-                hint.label(text="Alpha: no   Gizmos: no   Multiplier: yes", icon='INFO')
+                hint.label(text="Alpha: film toggle   Gizmos: no   Multiplier: yes", icon='INFO')
                 hint.label(text="Sharp Solid-mode render. Default.")
             elif method == "OFFSCREEN_SOLID":
                 hint.label(text="Alpha: yes  Gizmos: no   Multiplier: yes", icon='INFO')
@@ -430,17 +463,17 @@ class NO3D_PT_viewport_screenshot(Panel):
         col = layout.column(align=True)
         col.scale_y = 1.3
         col.operator(
-            "no3d.viewport_screenshot_visible",
+            shortcut_operators.operator_id("no3d.viewport_screenshot_visible"),
             text="Capture Visible Area",
             icon='IMAGE_DATA',
         )
         col.operator(
-            "no3d.viewport_screenshot_region",
+            shortcut_operators.operator_id("no3d.viewport_screenshot_region"),
             text="Capture Region…",
             icon='SELECT_SET',
         )
         col.operator(
-            "no3d.viewport_screenshot_thumbnail",
+            shortcut_operators.operator_id("no3d.viewport_screenshot_thumbnail"),
             text="Capture Thumbnail…",
             icon='IMAGE_REFERENCE',
         )
@@ -452,8 +485,7 @@ class NO3D_PT_viewport_screenshot(Panel):
             row.label(text="Thumbnail margin:")
             row.prop(prefs, "thumbnail_margin", text="", slider=True)
 
-        layout.separator()
-        layout.label(text="Saves PNG, copies to clipboard.", icon='INFO')
+
 
 
 # ---------------------------------------------------------------------------
@@ -481,12 +513,12 @@ class NO3D_PT_paste_clipboard(Panel):
         col = layout.column(align=True)
         col.scale_y = 1.3
         col.operator(
-            "no3d.paste_clipboard_plane",
+            shortcut_operators.operator_id("no3d.paste_clipboard_plane"),
             text="Paste Clipboard as Plane",
             icon='IMAGE_REFERENCE',
         )
         col.operator(
-            "no3d.orient_z_to_viewport",
+            shortcut_operators.operator_id("no3d.orient_z_to_viewport"),
             text="Orient Selected Z to Viewport",
             icon='ORIENTATION_VIEW',
         )
@@ -500,7 +532,7 @@ class NO3D_PT_paste_clipboard(Panel):
 
 class NO3D_PT_editor_screenshot(Panel):
     """Capture any single editor area as a clean PNG."""
-    bl_label = "Editor Screenshot"
+    bl_label = "Interface Captures"
     bl_idname = "NO3D_PT_editor_screenshot"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
@@ -511,6 +543,10 @@ class NO3D_PT_editor_screenshot(Panel):
         addon = context.preferences.addons.get(__package__)
         prefs = addon.preferences if addon else None
 
+        if prefs is not None:
+            layout.prop(prefs, "interface_capture_path", text="Destination")
+            layout.prop(prefs, "interface_capture_clipboard", text="Clipboard")
+        layout.separator()
         col = layout.column(align=True)
         col.label(text="Pick an editor:")
         editors = list(editor_screenshot.list_visible_editors())
@@ -518,8 +554,10 @@ class NO3D_PT_editor_screenshot(Panel):
             col.label(text="No editors found", icon='ERROR')
         else:
             for token, label, _, _, _, _, _ in editors:
-                op = col.operator(
-                    "no3d.editor_screenshot",
+                row = col.row(align=True)
+                row.alignment = 'LEFT'
+                op = row.operator(
+                    shortcut_operators.operator_id("no3d.editor_screenshot"),
                     text=label,
                     icon='WINDOW',
                 )
@@ -534,8 +572,7 @@ class NO3D_PT_editor_screenshot(Panel):
             row.enabled = prefs.editor_capture_round_corners
             row.prop(prefs, "editor_capture_corner_radius", slider=True)
 
-        layout.separator()
-        layout.label(text="Saves PNG, copies to clipboard.", icon='INFO')
+
 
 
 # ---------------------------------------------------------------------------
@@ -585,7 +622,7 @@ class NO3D_PT_viewport_format(Panel):
         col.label(text="Reshape viewport to aspect:")
         for key, label, _desc, _aw, _ah in viewport_format.PRESETS:
             op = col.operator(
-                "no3d.apply_viewport_preset",
+                shortcut_operators.operator_id("no3d.apply_viewport_preset"),
                 text=label,
                 icon='OUTPUT',
             )
@@ -649,26 +686,26 @@ class NO3D_PT_node_screenshot(Panel):
         col = layout.column(align=True)
         col.scale_y = 1.3
         col.operator(
-            "no3d.node_screenshot_visible",
+            shortcut_operators.operator_id("no3d.node_screenshot_visible"),
             text="Capture Visible Area",
             icon='IMAGE_DATA',
         )
         col.operator(
-            "no3d.node_screenshot_region",
+            shortcut_operators.operator_id("no3d.node_screenshot_region"),
             text="Capture Region…",
             icon='SELECT_SET',
         )
         col.operator(
-            "no3d.node_screenshot_thumbnail",
+            shortcut_operators.operator_id("no3d.node_screenshot_thumbnail"),
             text="Capture Thumbnail…",
             icon='IMAGE_REFERENCE',
         )
 
         if prefs is not None:
             layout.separator()
-            row = layout.row(align=True)
-            row.label(text="Thumbnail margin:")
-            row.prop(prefs, "thumbnail_margin", text="", slider=True)
+            col = layout.column(align=True)
+            col.prop(prefs, "node_render_margin", slider=True)
+            col.prop(prefs, "node_render_resolution")
 
         layout.separator()
         layout.label(text="Saves transparent PNG, copies to clipboard.", icon='INFO')
@@ -681,18 +718,18 @@ class NO3D_PT_node_screenshot(Panel):
 def draw_view3d_header_screenshot(self, context):
     layout = self.layout
     # N-panel button first (left of the area-screenshot button).
-    layout.operator("no3d.viewport_npanel_screenshot", text="", icon='EVENT_N')
-    layout.operator("no3d.header_area_screenshot", text="", icon='CAMERA_DATA')
+    layout.operator(shortcut_operators.operator_id("no3d.viewport_npanel_screenshot"), text="", icon='EVENT_N')
+    layout.operator(shortcut_operators.operator_id("no3d.header_area_screenshot"), text="", icon='CAMERA_DATA')
 
 
 def draw_outliner_header_screenshot(self, context):
     layout = self.layout
-    layout.operator("no3d.header_area_screenshot", text="", icon='CAMERA_DATA')
+    layout.operator(shortcut_operators.operator_id("no3d.header_area_screenshot"), text="", icon='CAMERA_DATA')
 
 
 def draw_properties_header_screenshot(self, context):
     layout = self.layout
-    layout.operator("no3d.header_area_screenshot", text="", icon='CAMERA_DATA')
+    layout.operator(shortcut_operators.operator_id("no3d.header_area_screenshot"), text="", icon='CAMERA_DATA')
 
 
 def draw_file_header_screenshot(self, context):
@@ -706,12 +743,12 @@ def draw_file_header_screenshot(self, context):
     area = getattr(context, "area", None)
     if area is None or area.type != 'FILE_BROWSER':
         return
-    self.layout.operator("no3d.header_area_screenshot", text="", icon='CAMERA_DATA')
+    self.layout.operator(shortcut_operators.operator_id("no3d.header_area_screenshot"), text="", icon='CAMERA_DATA')
 
 
 def draw_node_header_screenshot(self, context):
     layout = self.layout
-    layout.operator("no3d.header_area_screenshot", text="", icon='CAMERA_DATA')
+    layout.operator(shortcut_operators.operator_id("no3d.header_area_screenshot"), text="", icon='CAMERA_DATA')
 
 
 # (header_type_name, draw_function) pairs — appended on register, removed on

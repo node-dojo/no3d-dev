@@ -24,6 +24,7 @@ module-level lists and torn down cleanly in unregister().
 """
 
 from __future__ import annotations
+from . import shortcut_operators
 
 import logging
 import math
@@ -1002,7 +1003,7 @@ class NO3D_UL_aspect_custom_presets(UIList):
         row.prop(item, "name", text="", emboss=True)
         row.prop(item, "width", text="W")
         row.prop(item, "height", text="H")
-        op = row.operator("no3d.aspect_preset_remove", text="", icon='TRASH')
+        op = row.operator(shortcut_operators.operator_id("no3d.aspect_preset_remove"), text="", icon='TRASH')
         op.index = index
 
 
@@ -1117,7 +1118,7 @@ def draw_aspect_overlay_section(layout, context):
             rows=3,
         )
         cu_box.operator(
-            "no3d.aspect_preset_add",
+            shortcut_operators.operator_id("no3d.aspect_preset_add"),
             text="Add Preset",
             icon='ADD',
         )
