@@ -94,6 +94,18 @@ def check(d):
     assert bpy.ops.view3d.nu3ds_unpin_attribute.poll()
     assert bpy.ops.view3d.nu3ds_unpin_attribute()=={'FINISHED'}
     assert not p.sessions
+    # A row pencil targets that row even with no elements selected.
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.mesh.no3d_compass_row(name=names[1],combine=False)
+    for name in (names[-1], names[1]):
+        renamed = name + ' renamed'
+        for old,new in ((name,renamed),(renamed,name)):
+            assert bpy.ops.mesh.nu3ds_attribute_rename(attribute_name=old,name=new)=={'FINISHED'}
+            assert new in mesh.attributes and old not in mesh.attributes
+            active = new if name == names[1] else names[1]
+            assert modeling.compass.snapshot(c).name == active
+            assert modeling.compass.draft(c).anchor == active
+            assert not selected()
     bpy.ops.mesh.reveal(select=False)
     print('DOMAIN_OK',d)
 

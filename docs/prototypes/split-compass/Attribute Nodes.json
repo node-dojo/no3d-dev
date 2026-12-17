@@ -1,0 +1,56 @@
+{
+  "design": {
+    "title": "Attribute Nodes",
+    "loc": 0,
+    "tab": "Tools",
+    "rows": [
+      {
+        "kind": "Label",
+        "label": "Vent slots · Face",
+        "target": "",
+        "icon": "FACESEL",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Named Attribute",
+        "target": "node.no3d_attribute_insert",
+        "icon": "NODE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Separate by Name",
+        "target": "node.no3d_attribute_insert",
+        "icon": "MOD_MASK",
+        "join": false
+      },
+      {
+        "kind": "Separator",
+        "label": "",
+        "target": "",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Multi-select Group",
+        "target": "node.no3d_attribute_insert",
+        "icon": "NODETREE",
+        "join": false
+      }
+    ]
+  },
+  "selected": 1,
+  "themes": [
+    0,
+    2
+  ],
+  "width": 260,
+  "compare": true,
+  "try": false,
+  "values": {},
+  "code": false,
+  "version": 2,
+  "blender": "5.3"
+}

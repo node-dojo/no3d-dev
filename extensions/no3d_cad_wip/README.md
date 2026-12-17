@@ -167,8 +167,8 @@ Works in Object and Mesh Edit Mode without changing modes. Supports Boolean, Flo
 
 **Attribute Authoring Pie** opens with **Command+Shift+A**. Object Mode keeps the original pie. In Edit Mode, the native Split Compass uses one active selection domain on the active mesh. Use 1, 2 or 3 for vertices, edges or faces.
 
-- **Right** lists compatible rows. Click a name to change the edit target. Use its adjacent button to update the mesh selection independently. Add is the default. Option subtracts. Shift includes Boolean rows between the last anchor and this row. Intersect and Only are explicit alternatives. Float rows open a native value or range dialog.
-- **Left** assigns or removes selected elements from the active mask, or sets a Float value.
+- **Right** lists compatible rows. Click a name to change the edit target. Click the pencil to rename that row without switching targets. Use the far-right button to update the mesh selection independently. Add is the default. Option subtracts. Shift includes Boolean rows between the last anchor and this row. Intersect and Only are explicit alternatives. Float rows open a native value or range dialog.
+- **Left** offers **Rename…** even with no mesh elements selected. In the English pie, **R** opens it with the name selected. Type and click **OK**, or press Enter twice to finish editing and confirm. F2 retains its normal viewport binding. The left panel also assigns or removes selected elements from the active mask, or sets a Float value.
 - **Top** selects members or non-members, or matches Float values.
 - **Bottom** creates a Boolean or Float. With Nu3ds 0.6.6 enabled, Inspect reads exact values under the pointer until click or Esc. Pin keeps the overlay visible while editing.
 
@@ -185,3 +185,14 @@ Expand **Modeling → Feature Tools** and select a reference or its consuming ob
 **Group & Sharing → Make Local Copy** isolates shared containing graphs and the selected receiving group. Nested helpers stay shared. **Reconnect Source** returns to the group recorded before copying. A reference-modifier copy changes that reference for every use that reads it. Inputs inside shared containing graphs also remain shared until explicitly isolated. Copy/reconnect requires Object Mode and supports undo. No formal global tool-definition registry is implied.
 
 The two authoring sections collapse independently. New action native shortcut menu cycles remain an operator acceptance item.
+
+### Attribute Nodes
+
+In a Geometry Nodes editor with an editable tree and an active mesh, **Command+Shift+A** opens the node compass. The right side lists authored Boolean and Float attributes across mesh domains. Pick a name to activate it and reopen the actions, or use **+** to add its typed reader directly. Search **All attributes…** for longer lists. The source is the displayed object, even in a pinned editor. Insertion targets the current nested tree at the invocation point. Existing links stay intact.
+
+- **Named Attribute** fills the name and type.
+- **Wired Pair** connects a reader to Separate Geometry on the chosen domain. Float fields use a nonzero test.
+- **Separate by Name** wraps this in a group with editable Name, Mesh, Selection and Inverted sockets. The type and domain stay fixed.
+- **Multi-select Group** takes a snapshot of the chosen domain. Its initial checkbox follows the active attribute. Checked masks and nonzero Float fields combine by union. When Float attributes exist, Float outputs their enabled sum. Regenerate after adding or renaming attributes.
+
+The bottom section also opens No3d Add when installed. Shift+A stays native under the default keymap.

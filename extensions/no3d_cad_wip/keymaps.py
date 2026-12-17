@@ -20,6 +20,7 @@ class ShortcutSpec:
 
 
 SHORTCUTS = (
+    ShortcutSpec("Node Editor", "NODE_EDITOR", "node.no3d_attribute_pie", "A", shift=True, oskey=True),
     ShortcutSpec("Node Editor", "NODE_EDITOR", ids.FEATURE_TOOL_SEARCH_OT, "F", shift=True),
     ShortcutSpec("3D View", "VIEW_3D", ids.ADD_MESH_LINE_OT, "FOUR", shift=True),
     ShortcutSpec(

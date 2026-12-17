@@ -139,6 +139,12 @@ def section(layout,width):
     return col
 
 
+def draw_rename(layout, name, *, compact=False):
+    op = layout.operator('mesh.nu3ds_attribute_rename', text='' if compact else 'Rename…',
+                         icon='GREASEPENCIL')
+    op.attribute_name = name
+
+
 def draw_rows(col,c,t):
     settings = draft(c)
     col.label(text=t.domain.title()+' attributes',icon=DOMAIN_ICON[t.domain])
@@ -157,6 +163,7 @@ def draw_rows(col,c,t):
                           icon='MOD_MASK' if kind=='BOOLEAN' else 'DOT')
         op.name = name
         op.combine = False
+        draw_rename(row, name, compact=True)
         op = row.operator('mesh.no3d_compass_row',text='',icon=ICONS[settings.combine])
         op.name,op.combine = name,True
     label = f'All {len(t.rows)} attributes' if len(t.rows)>5 else 'Keep open'
@@ -168,6 +175,8 @@ def draw_edit(col,c,t):
     if t.summary:col.label(text=t.summary)
     if c.object.data.users>1:
         col.label(text=f'Shared by {c.object.data.users} objects',icon='LINKED')
+    if t.name:
+        draw_rename(col, t.name)
     actions = col.column(align=True)
     actions.enabled = bool(t.name and t.count)
     if t.kind=='BOOLEAN':
@@ -246,6 +255,7 @@ class NO3D_MODELING_UL_compass(bpy.types.UIList):
         row = layout.row(align=True)
         row.operator_context = 'INVOKE_DEFAULT'
         row.label(text=item.name,icon='MOD_MASK' if item.data_type=='BOOLEAN' else 'DOT')
+        draw_rename(row, item.name, compact=True)
         op = row.operator('mesh.no3d_compass_row',text='',icon=ICONS[draft(c).combine])
         op.name,op.combine = item.name,True
 
@@ -275,7 +285,7 @@ class VIEW3D_OT_no3d_compass_list(bpy.types.Operator):
         col.row(align=True).prop(draft(c),'combine',expand=True)
         col.template_list('NO3D_MODELING_UL_compass','',mesh,'attributes',mesh.attributes,
                           'active_index',rows=7,maxrows=10)
-        col.label(text='Click a name to edit    ·    Shift range    ·    Option subtracts')
+        col.label(text='Pencil renames    ·    Shift range    ·    Option subtracts')
         try:a=attr.current(c)
         except ValueError:return
         if a.domain==attr.domain(c):

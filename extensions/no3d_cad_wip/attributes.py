@@ -312,7 +312,13 @@ class NU3DS_OT_attribute_select(MeshAction,bpy.types.Operator):
         finish(c)
 
 class NU3DS_OT_attribute_rename(MeshAction,bpy.types.Operator):
-    bl_idname='mesh.nu3ds_attribute_rename';bl_label='Rename Active Attribute'
+    bl_idname='mesh.nu3ds_attribute_rename';bl_label='Rename Attribute'
+    @classmethod
+    def description(cls,c,props):
+        return f'Rename “{props.attribute_name}”' if props.attribute_name else 'Rename the active attribute'
+    def draw(self,c):
+        self.layout.activate_init=True
+        self.layout.prop(self,'name',text='')
     name:StringProperty(name='Name')
     attribute_name:StringProperty(options={'HIDDEN'})
     def target(self,c):
@@ -331,6 +337,10 @@ class NU3DS_OT_attribute_rename(MeshAction,bpy.types.Operator):
         if not new or new.startswith('.'):raise ValueError('Use a non-empty public attribute name')
         if new!=old and new in mesh.attributes:raise ValueError('That attribute name already exists')
         a.name=new;group=mesh.nu3ds_attribute_group
+        new=a.name
+        draft=c.window_manager.no3d_attribute_inputs
+        if draft.anchor_owner==str(mesh.as_pointer()) and draft.anchor==old:
+            draft.anchor=new
         if group:
             for n in group.nodes:
                 if n.get('_nu3ds_attribute')==old:

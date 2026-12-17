@@ -1,0 +1,63 @@
+{
+  "design": {
+    "title": "Feature Tools",
+    "loc": 0,
+    "tab": "Tools",
+    "rows": [
+      {
+        "kind": "Label",
+        "label": "Scene Objects",
+        "target": "",
+        "icon": "SCENE_DATA",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Plane.002",
+        "target": "node.no3d_feature_choose",
+        "icon": "OBJECT_DATA",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "All objects…",
+        "target": "node.no3d_feature_choose",
+        "icon": "VIEWZOOM",
+        "join": false
+      },
+      {
+        "kind": "Label",
+        "label": "F-Tool Embed",
+        "target": "",
+        "icon": "NODETREE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Relative",
+        "target": "node.no3d_feature_insert",
+        "icon": "LINKED",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Original",
+        "target": "node.no3d_feature_insert",
+        "icon": "OBJECT_DATA",
+        "join": false
+      }
+    ]
+  },
+  "selected": 1,
+  "themes": [
+    0,
+    2
+  ],
+  "width": 260,
+  "compare": true,
+  "try": false,
+  "values": {},
+  "code": false,
+  "version": 2,
+  "blender": "5.3"
+}

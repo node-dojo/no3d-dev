@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "no3d_cad_wip"
-version = "1.0.16"
+version = "1.0.20"
 name = "No3d Modeling"
 tagline = "Experimental native Blender direct-modeling orchestration"
 maintainer = "Joe Bowers <joe@welltarot.com>"
@@ -31,6 +31,8 @@ paths = [
   "attributes.py",
   "pies.py",
   "compass.py",
+  "node_compass.py",
+  "feature_compass.py",
   "ids.py",
   "contexts.py",
   "library.py",

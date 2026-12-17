@@ -9,13 +9,13 @@ import sys
 import bpy
 from bpy.types import AddonPreferences, Operator, Panel
 
-from . import attributes, batch_embed, compass, contexts, feature_tools, feature_workbench, generic_ftool, ids, keymaps, mesh_line, object_references, pies, promote_inputs, split_with_plane
+from . import attributes, batch_embed, compass, node_compass, feature_compass, contexts, feature_tools, feature_workbench, generic_ftool, ids, keymaps, mesh_line, object_references, pies, promote_inputs, split_with_plane
 
 
 bl_info = {
     "name": "No3d Modeling",
     "author": "Joe Bowers",
-    "version": (1, 0, 16),
+    "version": (1, 0, 20),
     "blender": (5, 2, 0),
     "location": "View3D > Sidebar > NO3D Dev",
     "description": "Live development container for native No3d CAD workflows",
@@ -43,7 +43,7 @@ def _reload_package(package_name: str):
         module.unregister()
         for child_name in (
             "ids", "library", "contexts", "feature_tools", "split_with_plane",
-            "attributes", "compass", "feature_workbench", "generic_ftool", "mesh_line", "batch_embed", "keymaps", "object_references", "pies", "promote_inputs",
+            "attributes", "compass", "node_compass", "feature_compass", "feature_workbench", "generic_ftool", "mesh_line", "batch_embed", "keymaps", "object_references", "pies", "promote_inputs",
         ):
             child = sys.modules.get(f"{package_name}.{child_name}")
             if child is not None:
@@ -122,13 +122,36 @@ CLASSES = (
     NO3D_CAD_PT_node_tools,
 )
 
-SECTIONS = (feature_workbench, attributes, compass, split_with_plane, generic_ftool, mesh_line, batch_embed, object_references, promote_inputs, feature_tools, pies)
+SECTIONS = (feature_workbench, attributes, compass, node_compass, feature_compass, split_with_plane, generic_ftool, mesh_line, batch_embed, object_references, promote_inputs, feature_tools, pies)
 FEATURE_TOOL_SPECS = (
     generic_ftool.FEATURE_TOOL_SPEC,
     split_with_plane.FEATURE_TOOL_SPEC,
 )
 
 _addon_keymaps = []
+
+
+def _add_shortcut(keymap, shortcut):
+    item = keymap.keymap_items.new(
+        shortcut.operator, shortcut.key, "PRESS", shift=shortcut.shift,
+        oskey=shortcut.oskey, ctrl=shortcut.ctrl, alt=shortcut.alt)
+    _addon_keymaps.append((keymap, item))
+
+
+def _prioritize_node_pie():
+    # Blender prepends each add-on binding to the merged map in reverse order.
+    # No3d Add can register later on startup. Move only our own default binding.
+    for keymap, item in _addon_keymaps:
+        if item.idname != node_compass.NODE_OT_no3d_attribute_pie.bl_idname:
+            continue
+        items = list(keymap.keymap_items)
+        if any(k.idname == 'wm.call_menu' and getattr(k.properties, 'name', '') == 'NODE_MT_no3d_add'
+               and k.type == 'A' and k.oskey and k.shift for k in items[items.index(item)+1:]):
+            shortcut = next(s for s in keymaps.SHORTCUTS if s.operator == item.idname)
+            _addon_keymaps.remove((keymap, item))
+            keymap.keymap_items.remove(item)
+            _add_shortcut(keymap, shortcut)
+        break
 
 
 def register():
@@ -139,6 +162,7 @@ def register():
     for section in SECTIONS:
         for cls in section.CLASSES:
             bpy.utils.register_class(cls)
+    bpy.types.NODE_MT_add.append(feature_compass.draw_add)
     attributes.register_properties()
     feature_workbench.register_properties()
     for spec in FEATURE_TOOL_SPECS:
@@ -148,20 +172,16 @@ def register():
     if keyconfig is not None:
         for shortcut in keymaps.SHORTCUTS:
             keymap = keyconfig.keymaps.new(name=shortcut.keymap, space_type=shortcut.space_type)
-            item = keymap.keymap_items.new(
-                shortcut.operator,
-                shortcut.key,
-                "PRESS",
-                shift=shortcut.shift,
-                oskey=shortcut.oskey,
-                ctrl=shortcut.ctrl,
-                alt=shortcut.alt,
-            )
-            _addon_keymaps.append((keymap, item))
+            _add_shortcut(keymap, shortcut)
+        if not bpy.app.background:
+            bpy.app.timers.register(_prioritize_node_pie, persistent=True)
     shortcut_operators.register(__package__, ('no3d_cad',), namespace='object', overrides={})
 
 
 def unregister():
+    if bpy.app.timers.is_registered(_prioritize_node_pie):
+        bpy.app.timers.unregister(_prioritize_node_pie)
+    bpy.types.NODE_MT_add.remove(feature_compass.draw_add)
     feature_workbench.unregister_properties()
     attributes.unregister_properties()
     shortcut_operators.unregister()

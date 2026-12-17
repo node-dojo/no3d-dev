@@ -1,0 +1,63 @@
+{
+  "design": {
+    "title": "Attribute Sources",
+    "loc": 0,
+    "tab": "Tools",
+    "rows": [
+      {
+        "kind": "Label",
+        "label": "Mesh Attributes",
+        "target": "",
+        "icon": "MESH_DATA",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "edg.001",
+        "target": "node.no3d_attribute_choose",
+        "icon": "EDGESEL",
+        "join": false
+      },
+      {
+        "kind": "Label",
+        "label": "Evaluated Attributes",
+        "target": "",
+        "icon": "GEOMETRY_NODES",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "surface · Boolean",
+        "target": "node.no3d_attribute_choose",
+        "icon": "FACESEL",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "load · Float",
+        "target": "node.no3d_attribute_choose",
+        "icon": "FACESEL",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Feature Tools",
+        "target": "node.no3d_feature_pie",
+        "icon": "NODETREE",
+        "join": false
+      }
+    ]
+  },
+  "selected": 1,
+  "themes": [
+    0,
+    2
+  ],
+  "width": 260,
+  "compare": true,
+  "try": false,
+  "values": {},
+  "code": false,
+  "version": 2,
+  "blender": "5.3"
+}

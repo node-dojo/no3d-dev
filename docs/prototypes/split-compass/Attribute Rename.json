@@ -1,0 +1,56 @@
+{
+  "design": {
+    "title": "Face attributes",
+    "loc": 0,
+    "tab": "Tools",
+    "rows": [
+      {
+        "kind": "Operator",
+        "label": "Vent slots",
+        "target": "mesh.no3d_compass_row",
+        "icon": "MOD_MASK",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "",
+        "target": "mesh.nu3ds_attribute_rename",
+        "icon": "GREASEPENCIL",
+        "join": true
+      },
+      {
+        "kind": "Operator",
+        "label": "",
+        "target": "mesh.no3d_compass_row",
+        "icon": "ADD",
+        "join": true
+      },
+      {
+        "kind": "Separator",
+        "label": "",
+        "target": "",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Rename…",
+        "target": "mesh.nu3ds_attribute_rename",
+        "icon": "GREASEPENCIL",
+        "join": false
+      }
+    ]
+  },
+  "selected": 1,
+  "themes": [
+    0,
+    2
+  ],
+  "width": 260,
+  "compare": true,
+  "try": false,
+  "values": {},
+  "code": false,
+  "version": 2,
+  "blender": "5.3"
+}
