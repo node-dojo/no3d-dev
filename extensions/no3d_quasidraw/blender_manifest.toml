@@ -1,0 +1,9 @@
+schema_version = "1.0.0"
+id = "no3d_quasidraw"
+version = "0.1.0"
+name = "QuasiDraw"
+tagline = "Hold D to draw, erase and tune annotations in the viewport"
+maintainer = "No3d Dev"
+type = "add-on"
+blender_version_min = "5.3.0"
+license = ["SPDX:GPL-3.0-or-later"]
