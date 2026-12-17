@@ -1,0 +1,4 @@
+# Command Center 0.1.2
+A native KEY_COMMAND button invokes the existing launcher in the viewport window region. Blender has no public insertion point at Object Type Visibility. A reversible adapter decorates just the native header callback and falls back to append if the anchor cannot be found. Check placement on Blender upgrades.
+
+Native draw trace and unload restoration passed in background 5.2.1 and 5.3.0 with both author and restart tests. Full registration passed on 5.3.0. ZIP validation and installed source comparison passed. Agent Bridge reloaded this package only in Study Captures, PID 71018, retaining the library, inventory, session shelf, F6 and existing unsaved work. Native screenshot confirmed placement immediately left of visibility in both viewports. No click simulation, scene save or preferences save.

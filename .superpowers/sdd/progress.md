@@ -3,3 +3,9 @@
 - 2026-12-14 — Nu3ds measurement caching tested and activated locally in Blender 5.3. See nu3ds-bounds-report.md.
 - 2026-12-15 — Installed Modeling 1.0.16 and Nu3ds 0.6.6 on Studio. Native Split Compass and temporary value display passed both Blender checks. See task-split-compass-report.md.
 - 2026-12-16 · [Node tools](node-tools-report.md) · Modeling 1.0.20 installed locally for Studio 5.2 and 5.3.
+- 2026-12-16 — NO3D Command Center 0.1.0 installed locally for optional enablement. Background restart checks passed on 5.2.1 and 5.3.0. See command-center-report.md.
+- 2026-12-16 — Command Center 0.1.1 context icon toggles tested and installed locally. See command-contexts-report.md.
+- 2026-12-16 — Command Center 0.1.2 native viewport header launcher verified in both Study Captures views. See command-header-report.md.
+- 2026-12-16 — Command Center 0.2.0 live Gestures, NO3D Dev and duplicate handling verified in Study Captures. See command-guides-report.md.
+- 2026-12-16. Investigating the underlying MacBook-Keymap preset and reproducing duplication with isolated native Blender export and import.
+- 2026-12-16. Cleaned and verified the active 5.3 preset and Study Captures. See command-keymap-report.md for the export reproduction, coverage and remaining dual add-on registration.
