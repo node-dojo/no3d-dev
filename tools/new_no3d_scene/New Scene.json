@@ -1,0 +1,54 @@
+{
+  "design": {
+    "title": "New Scene",
+    "loc": 1,
+    "tab": "Tools",
+    "rows": [
+      {
+        "kind": "Operator",
+        "label": "New",
+        "target": "scene.new",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "New No3d Scene",
+        "target": "scene.new_no3d",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Copy Settings",
+        "target": "scene.new",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Linked Copy",
+        "target": "scene.new",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Full Copy",
+        "target": "scene.new",
+        "icon": "NONE",
+        "join": false
+      }
+    ]
+  },
+  "selected": 1,
+  "themes": [
+    0,
+    2
+  ],
+  "width": 190,
+  "compare": true,
+  "try": false,
+  "values": {},
+  "code": false
+}
