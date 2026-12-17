@@ -1,4 +1,4 @@
-"""Asset ownership and destinations for Camera Utilities' render captures."""
+"""Asset ownership and destinations for camera and Node Editor thumbnails."""
 import os
 import shutil
 import uuid
@@ -62,6 +62,24 @@ def thumbnail_paths(asset):
     return capture_path, asset_path
 
 
+def apply_thumbnail(context, asset, capture_path, asset_path):
+    """Keep the full-size PNG and link it to the new Blender preview for export."""
+    os.makedirs(os.path.dirname(asset_path), exist_ok=True)
+    if os.path.realpath(capture_path) != os.path.realpath(asset_path):
+        shutil.copy2(capture_path, asset_path)
+    with context.temp_override(id=asset):
+        result = bpy.ops.ed.lib_id_load_custom_preview(filepath=capture_path)
+    if 'FINISHED' not in result:
+        raise RuntimeError('PNG saved but Blender could not apply the asset preview')
+    asset['no3d_capture_thumbnail_path'] = (
+        bpy.path.relpath(capture_path) if bpy.data.filepath else capture_path)
+    asset['no3d_capture_thumbnail_signature'] = utils.thumbnail_preview_signature(asset)
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            area.tag_redraw()
+    return f'Thumbnail applied to {asset.name}'
+
+
 def viewport_area(context):
     if context.area and context.area.type == 'VIEW_3D':
         return context.area
@@ -96,20 +114,7 @@ class RENDER_OT_no3d_capture_thumbnail_active(bpy.types.Operator):
                     transparent=True, copy_to_clipboard=context.scene.no3d_thumbnail_clipboard)
             if 'FINISHED' not in result:
                 return {'CANCELLED'}
-            os.makedirs(os.path.dirname(asset_path), exist_ok=True)
-            if os.path.realpath(capture_path) != os.path.realpath(asset_path):
-                shutil.copy2(capture_path, asset_path)
-            with context.temp_override(id=asset):
-                result = bpy.ops.ed.lib_id_load_custom_preview(filepath=capture_path)
-            if 'FINISHED' not in result:
-                raise RuntimeError('PNG saved but Blender could not apply the asset preview')
-            asset['no3d_capture_thumbnail_path'] = (
-                bpy.path.relpath(capture_path) if bpy.data.filepath else capture_path)
-            asset['no3d_capture_thumbnail_signature'] = utils.thumbnail_preview_signature(asset)
-            for screen in bpy.data.screens:
-                for area in screen.areas:
-                    area.tag_redraw()
-            self.report({'INFO'}, f'Thumbnail applied to {asset.name}')
+            self.report({'INFO'}, apply_thumbnail(context, asset, capture_path, asset_path))
             return {'FINISHED'}
         except Exception as exc:
             self.report({'ERROR'}, str(exc))
@@ -181,6 +186,8 @@ def draw_preview_menu(self, context):
     self.layout.operator_context = 'INVOKE_DEFAULT'
     self.layout.operator('render.no3d_capture_thumbnail_active', icon='RENDER_STILL')
     self.layout.operator('view3d.no3d_capture_thumbnail_boundary', icon='SELECT_SET')
+    self.layout.operator('no3d.node_screenshot_thumbnail',
+                         text='Capture Node Thumbnail - Draw Boundary', icon='NODETREE')
 
 
 CLASSES = (RENDER_OT_no3d_capture_thumbnail_active, VIEW3D_OT_no3d_capture_thumbnail_boundary)

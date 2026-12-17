@@ -2,3 +2,7 @@
 - 2026-12-08 — Archive Asset installed in v3.5 Beta 2 and verified with a real Asset Browser selection and a disposable bracket package. See [archive verification](task-archive-asset-report.md).
 - 2026-12-08 — Asset Manager v3.5 Beta 3 groups automatic history while keeping current node assets synced. See [cadence verification](task-history-cadence-report.md).
 - 2026-12-08 — Beta 4 staged the Dojo Support Bracket update from Blender and passed isolated member delivery and thumbnail verification. See [member update verification](task-member-product-update-report.md).
+- 2026-12-15 — Added Create Assets, the matching pie and transparent Node Editor captures to Asset Manager 3.5.1 beta 5. See [thumbnail comparison and verification](task-node-thumbnail-report.md).
+- 2026-12-15 — Added Capture Selected Nodes to the Node Editor context menu in Asset Manager 3.5.2 beta 6. See [selection capture verification](task-selected-node-capture-report.md).
+- 2026-12-15 — Added independent node margin and resolution preferences in Asset Manager 3.5.3 beta 7. See [node render settings and verification](task-node-render-preferences-report.md).
+- 2026-12-16 — Asset Manager 3.5.8 beta 12 captures automatic group previews with the datablock selector hidden. See [verification](task-clean-thumbnail-report.md).

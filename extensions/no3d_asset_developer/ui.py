@@ -13,6 +13,7 @@ import bpy
 from bpy.types import Menu, Panel
 
 from . import aspect_overlay
+from . import library_background
 from . import editor_screenshot
 from . import header_screenshots  # noqa: F401  (operators registered separately)
 from . import viewport_format
@@ -95,7 +96,10 @@ def _draw_extract_v3(self, context):
     extract_row.operator(shortcut_operators.operator_id("asset.extract_v3_all_no3d"), text="Extract Selected", icon='PACKAGE')
 
     if context.area.ui_type == 'ASSETS':
-        layout.operator("asset.no3d_archive_asset", icon='FILE_FOLDER')
+        archive = layout.row()
+        archive.operator_context = 'INVOKE_DEFAULT'
+        archive.operator("asset.no3d_archive_asset", icon='FILE_FOLDER')
+        library_background.draw(layout, context)
     revision_ui.controls(layout, context)
 
     # WIP folder stays visible; its behavioral settings are tucked away.
@@ -368,7 +372,9 @@ def draw_asset_browser_context_menu(self, context):
     )
     layout.operator("wm.no3d_open_asset_file_browser", icon='FILE_FOLDER')
     layout.operator("wm.no3d_reveal_asset_blend_file", icon='FILE')
-    layout.operator("asset.no3d_archive_asset", icon='FILE_FOLDER')
+    archive = layout.row()
+    archive.operator_context = 'INVOKE_DEFAULT'
+    archive.operator("asset.no3d_archive_asset", icon='FILE_FOLDER')
     layout.separator()
     layout.menu("NO3D_MT_asset_export_menu", text="NO3D Export Tools", icon='TOOL_SETTINGS')
 
@@ -697,9 +703,9 @@ class NO3D_PT_node_screenshot(Panel):
 
         if prefs is not None:
             layout.separator()
-            row = layout.row(align=True)
-            row.label(text="Thumbnail margin:")
-            row.prop(prefs, "thumbnail_margin", text="", slider=True)
+            col = layout.column(align=True)
+            col.prop(prefs, "node_render_margin", slider=True)
+            col.prop(prefs, "node_render_resolution")
 
         layout.separator()
         layout.label(text="Saves transparent PNG, copies to clipboard.", icon='INFO')

@@ -2,7 +2,7 @@ from . import shortcut_operators
 bl_info = {
     "name": "No3d Asset Manager v3.5 Beta",
     "author": "NO3D Tools",
-    "version": (3, 5, 0),
+    "version": (3, 5, 8),
     "blender": (5, 0, 0),
     "location": "Asset Browser > Context Menu | 3D Viewport > N-Panel > NO3D Dev",
     "description": "Export marked assets as clean, individual .blend files with frontmatter, thumbnails, and dev notes. WIP folder auto-sync.",
@@ -10,6 +10,8 @@ bl_info = {
     "doc_url": "",
     "tracker_url": "",
 }
+# Blender removes bl_info after loading an extension.
+_VERSION_TEXT = ".".join(map(str, bl_info["version"]))
 
 import datetime
 import json
@@ -39,7 +41,9 @@ from . import embed_staging
 from . import header_screenshots
 from . import geonode_object
 from . import library_roles
+from . import library_background
 from . import node_screenshot
+from . import node_assets
 from . import power_panel
 from . import operators
 from . import ui
@@ -81,6 +85,11 @@ VIEW_ALIGN_KEY_ITEMS = tuple(
 class NO3D_AddonPreferences(AddonPreferences):
     precision_status_warning: BoolProperty(name="Precision Units Warning", default=True)
     precision_status_original: StringProperty(default="", options={'HIDDEN'})
+    browser_color_restore: StringProperty(default="", options={'HIDDEN'})
+    library_background_mode: library_background.mode_property("Library Background")
+    library_background_color: library_background.color_property("library_background_mode")
+    picker_background_mode: library_background.mode_property("File Picker Background")
+    picker_background_color: library_background.color_property("picker_background_mode")
 
     """Add-on preferences for No3d Asset Developer"""
     bl_idname = __name__
@@ -192,12 +201,26 @@ class NO3D_AddonPreferences(AddonPreferences):
         default="",
     )
 
+    node_render_margin: FloatProperty(
+        name="Margin",
+        description=(
+            "Inset on each side of the node capture. At 3% the longest dimension "
+            "fills 94% of the square. Sets the guide when drawing a boundary"
+        ),
+        default=node_screenshot.DEFAULT_MARGIN_PERCENT,
+        min=0.0, max=49.0, precision=1, subtype='PERCENTAGE',
+    )
+
+    node_render_resolution: IntProperty(
+        name="Resolution",
+        description="Width and height of the transparent node PNG in pixels",
+        default=node_screenshot.DEFAULT_RESOLUTION,
+        min=16, soft_max=4096, max=16384, subtype='PIXEL',
+    )
+
     thumbnail_margin: FloatProperty(
         name="Thumbnail Margin",
-        description=(
-            "Outer margin guide for thumbnail capture, as a fraction of the "
-            "square's side. 0.25 = inner safe-area is half the outer size."
-        ),
+        description="Inset for the 3D Viewport thumbnail guide as a fraction of each side",
         default=0.25,
         min=0.0,
         max=0.49,
@@ -422,7 +445,7 @@ class NO3D_AddonPreferences(AddonPreferences):
         box = layout.box()
         box.label(text="Version Information", icon='INFO')
         row = box.row()
-        row.label(text=f"Version: {'.'.join(map(str, bl_info['version']))}")
+        row.label(text=f"Version: {_VERSION_TEXT}")
         try:
             mtime = os.path.getmtime(__file__)
             stamp = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
@@ -460,15 +483,19 @@ class NO3D_AddonPreferences(AddonPreferences):
 
         layout.separator()
 
-        # Node Screenshot
+        # Node renders and screenshots
         box = layout.box()
-        box.label(text="Node Screenshot", icon='IMAGE_DATA')
+        box.label(text="Node Render Captures", icon='NODETREE')
+        row = box.row(align=True)
+        row.prop(self, "node_render_margin", slider=True)
+        row.prop(self, "node_render_resolution")
+        box.label(text="Automatic captures fit inside the margin. Draw Boundary uses it as a guide.", icon='INFO')
+        box.separator()
         box.prop(self, "node_screenshot_path")
         box.label(
             text="Empty = save next to current .blend (or ~/Downloads if unsaved)",
             icon='INFO',
         )
-        box.prop(self, "thumbnail_margin", slider=True)
 
         layout.separator()
 
@@ -477,6 +504,7 @@ class NO3D_AddonPreferences(AddonPreferences):
         box.label(text="Viewport Capture", icon='RESTRICT_RENDER_OFF')
         box.prop(self, "viewport_capture_method", text="Method")
         box.prop(self, "viewport_capture_resolution_multiplier", slider=True)
+        box.prop(self, "thumbnail_margin", slider=True)
         box.prop(self, "viewport_screenshot_keep_gizmos")
         box.label(
             text="OFFSCREEN_* methods cannot show gizmos (gizmos live in screen pixels)",
@@ -761,12 +789,14 @@ def register():
     viewport_screenshot.register()
     editor_screenshot.register()
     capture_thumbnail.register()
+    node_assets.register()
     header_screenshots.register()
     viewport_format.register()
     clipboard_paste.register()
     saved_file_views.register()
     asset_file_browser.register()
     precision_status.register()
+    library_background.register()
     geonode_object.register()
     viewport_shortcuts.register()
     node_editors.register()
@@ -800,12 +830,14 @@ def unregister():
     node_editors.unregister()
     viewport_shortcuts.unregister()
     geonode_object.unregister()
+    library_background.unregister()
     precision_status.unregister()
     asset_file_browser.unregister()
     saved_file_views.unregister()
     clipboard_paste.unregister()
     viewport_format.unregister()
     header_screenshots.unregister()
+    node_assets.unregister()
     capture_thumbnail.unregister()
     editor_screenshot.unregister()
     viewport_screenshot.unregister()
