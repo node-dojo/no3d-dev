@@ -9,3 +9,4 @@
 - 2026-12-16 — Command Center 0.2.0 live Gestures, NO3D Dev and duplicate handling verified in Study Captures. See command-guides-report.md.
 - 2026-12-16. Investigating the underlying MacBook-Keymap preset and reproducing duplication with isolated native Blender export and import.
 - 2026-12-16. Cleaned and verified the active 5.3 preset and Study Captures. See command-keymap-report.md for the export reproduction, coverage and remaining dual add-on registration.
+- 2026-12-16 — QuasiDraw local build and verification. See quasidraw-report.md.

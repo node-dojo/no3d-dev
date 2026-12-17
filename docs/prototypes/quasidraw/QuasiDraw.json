@@ -1,0 +1,49 @@
+{
+  "design": {
+    "title": "QuasiDraw",
+    "loc": 0,
+    "tab": "View",
+    "rows": [
+      {
+        "kind": "Label",
+        "label": "D · Left draw / Right erase",
+        "target": "",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Label",
+        "label": "F · Size ↔   Opacity ↕",
+        "target": "",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Label",
+        "label": "S · Smooth   Alt · Line",
+        "target": "",
+        "icon": "NONE",
+        "join": false
+      },
+      {
+        "kind": "Operator",
+        "label": "Convert active layer",
+        "target": "quasidraw.convert",
+        "icon": "GREASEPENCIL",
+        "join": false
+      }
+    ]
+  },
+  "selected": 3,
+  "themes": [
+    0,
+    2
+  ],
+  "width": 310,
+  "compare": true,
+  "try": false,
+  "values": {},
+  "code": false,
+  "version": 2,
+  "blender": "5.3"
+}
