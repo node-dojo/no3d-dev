@@ -1,0 +1,6 @@
+# Command Center 0.2.0
+Added two searchable native tabs. Gestures uses configured key modifiers, annotation modes, drag, double-click and release events plus known temporary HUD and VSE operators. NO3D Dev groups active registry operators and named menu/panel calls by the declaring extension. Recognized Blender-native assignments installed by the workshop are included where the add-on map matches the known registration. Other third-party modal interactions or unidentifiable native assignments may be absent.
+
+Identical entries share a result and a count. Repeated bindings exposes individual copies for editing. Native keymaps remain intact. Recents is normalized on refresh, including unchanged inventories. Modified takes precedence over new bindings and then new operators. Separate contexts stay distinct.
+
+Background author/reopen tests on 5.2.1 and 5.3.0, all-extension registration, lint and ZIP validation passed. The installed package matched the source. Study Captures PID 71018 reported 75 assignments in nine NO3D groups, five D annotation gestures and 6,669 unique rows from 10,154 entries. Two session pins, F6, header integration and keymap events were preserved. No foreground testing, project save or forced preferences save.

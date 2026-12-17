@@ -1,0 +1,2 @@
+# Command Center discovery tabs
+Show live key combinations under Gestures and NO3D Dev. Use native disclosure buttons, context, bookmark, editing and pins. Group by gesture and owning sub-add-on. Classify only supported holds. Keep different events, configured arguments and contexts distinct, consolidate identical search rows and migrate repeated Recents entries without changing Blender assignments. Verify in background and update Study Captures without taking input.

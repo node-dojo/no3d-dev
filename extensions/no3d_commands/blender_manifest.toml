@@ -1,0 +1,12 @@
+schema_version = "1.0.0"
+id = "no3d_commands"
+version = "0.2.0"
+name = "NO3D Command Center"
+tagline = "Find commands, organize favorites and edit Blender shortcuts"
+maintainer = "No3d Dev"
+type = "add-on"
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["User Interface"]
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc"]
